@@ -1,0 +1,97 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+@define-color desk_main #3867df;
+@define-color desk_text mix(@desk_main,@window_fg_color,0.22);
+@define-color desk_dim alpha(@window_fg_color,0.63);
+@define-color desk_rule alpha(@window_fg_color,0.11);
+@define-color desk_side mix(@window_bg_color,@desk_main,0.037);
+@define-color desk_detail mix(@view_bg_color,@window_bg_color,0.48);
+@define-color desk_gold mix(#de920b,@window_fg_color,0.15);
+@define-color desk_teal mix(#079c81,@window_fg_color,0.19);
+@define-color desk_red mix(#dc3849,@window_fg_color,0.1);
+@define-color desk_orange mix(#d66c17,@window_fg_color,0.15);
+@define-color desk_purple mix(#8860d0,@window_fg_color,0.18);
+@define-color desk_accent_bg alpha(@desk_main,0.115);
+@define-color accent_bg_color @desk_main;
+@define-color accent_color @desk_text;
+
+.desk-header {
+    background: @view_bg_color;
+    border-bottom: 1px solid @desk_rule;
+    box-shadow: none;
+    min-height: 53px;
+}
+.desk-header entry { border-radius: 9px; background: alpha(@window_fg_color,0.055); box-shadow: none; }
+.header-title { font-size: 15px; font-weight: 700; }
+button.primary { border-radius: 9px; padding: 6px 15px; font-weight: 600; }
+button.primary.suggested-action { background: @desk_main; color: white; }
+button.primary.suggested-action:hover { background: shade(@desk_main,1.09); }
+button.primary.suggested-action:active { background: shade(@desk_main,0.90); }
+button.primary.suggested-action:disabled { background: alpha(@window_fg_color,0.09); color: alpha(@window_fg_color,0.45); }
+button.small-button, menubutton.small-button > button { padding: 3px 6px; min-height: 22px; min-width: 20px; }
+button.tiny, menubutton.tiny > button { padding: 3px; min-height: 20px; min-width: 20px; }
+.brand { color: @desk_text; }
+.teal { color: @desk_teal; }
+.sun { color: @desk_gold; }
+.violet { color: @desk_purple; }
+.berry { color: mix(#ce558f,@window_fg_color,0.14); }
+.danger { color: @desk_red; }
+.late-plan { color: @desk_orange; }
+.quiet, .checked { color: @desk_dim; }
+.soft { color: alpha(@window_fg_color,0.30); }
+.small, .subtitle { font-size: 0.88em; }
+.side { background-color: @desk_side; }
+.side-heading { font-size: 0.9em; color: @desk_dim; font-weight: 600; }
+button.nav { padding: 8px 11px; min-height: 22px; border-radius: 9px; }
+.nav-name { font-weight: 500; }
+.nav-count { font-size: 0.9em; color: @desk_dim; }
+button.current { background-color: @desk_accent_bg; }
+button.current label, button.current image { color: @desk_text; font-weight: 700; }
+button.current:hover { background-color: alpha(@desk_main,0.16); }
+.file-title { font-size: 0.94em; font-weight: 600; }
+.center { background-color: @view_bg_color; color: @view_fg_color; }
+.view-title { font-size: 1.58em; font-weight: 800; }
+.count { font-size: 0.88em; border-radius: 10px; background: alpha(@window_fg_color,0.06); color: @desk_dim; padding: 2px 8px; }
+.filter-button > button { padding: 5px 8px; color: alpha(@window_fg_color,0.78); }
+menubutton.applied > button { color: @desk_text; background: @desk_accent_bg; }
+.group-heading { color: @desk_dim; font-size: 0.9em; font-weight: 600; }
+.task-row { border-radius: 10px; padding: 2px 6px 2px 10px; min-height: 48px; }
+.task-row:hover { background-color: alpha(@window_fg_color,0.04); }
+.task-row.selected { background-color: @desk_accent_bg; }
+.task-row.drop-top { box-shadow: inset 0 2px @desk_main; }
+.task-row.drop-bottom { box-shadow: inset 0 -2px @desk_main; }
+.task-row button.task-open { padding: 8px 3px; background: none; }
+.task-check check { border-radius: 99px; min-width: 17px; min-height: 17px; }
+.task-check check:checked { background-color: @desk_teal; }
+.task-name { font-size: 1.045em; font-weight: 500; }
+.task-row.selected .task-name { font-weight: 650; }
+.task-meta { font-size: 0.98em; }
+.star { color: #e6a016; }
+.detail { background: @desk_detail; }
+.section-title { font-size: 1.12em; font-weight: 700; }
+.section { font-weight: 600; }
+.field-name { font-size: 0.92em; color: alpha(@window_fg_color,0.73); }
+.detail entry, .detail .linked > menubutton > button, .note-frame, .preview {
+    background: @view_bg_color;
+    box-shadow: inset 0 0 0 1px @desk_rule;
+}
+.detail entry { min-height: 33px; padding-left: 9px; padding-right: 9px; }
+.detail .linked > menubutton > button { min-width: 20px; padding-left: 7px; padding-right: 7px; }
+.detail entry.title-entry { font-size: 1.18em; font-weight: 700; background: transparent; box-shadow: none; padding-left: 0; }
+.detail entry.title-entry:focus-within { background: @view_bg_color; padding-left: 8px; }
+.detail button.quick { min-height: 24px; padding: 2px 4px; border-radius: 7px; font-size: 0.92em; color: @desk_text; background: alpha(@desk_main,0.075); }
+.detail button.quick:disabled { color: @desk_dim; background: alpha(@window_fg_color,0.05); }
+.detail button.quick:hover { background: alpha(@desk_main,0.15); }
+.detail entry.sub-entry { padding: 1px 5px; min-height: 26px; box-shadow: none; background: transparent; }
+.detail entry.sub-entry:hover, .detail entry.sub-entry:focus-within { box-shadow: inset 0 0 0 1px @desk_rule; background-color: @view_bg_color; }
+.step-meter progress { background: @desk_teal; }
+.step-meter trough, .step-meter progress { min-height: 4px; border-radius: 6px; }
+.link-line { border-radius: 7px; background: alpha(@desk_main,0.06); padding: 2px; }
+.link-line entry { color: @desk_text; }
+.link-line button.link-text { padding: 2px 5px; min-height: 24px; }
+.link-line button.link-text:hover { background: alpha(@desk_main,0.10); }
+.preview, .note-frame, .note-entry, .note-entry text { border-radius: 8px; }
+.note-frame:focus-within { outline: 2px solid alpha(@desk_main,0.55); }
+.alert-bar { background: alpha(@desk_orange,0.17); padding: 5px 18px; }
+.notice { color: @window_bg_color; background: @window_fg_color; padding: 6px 11px 6px 18px; border-radius: 22px; box-shadow: 0 3px 12px alpha(black,0.15); }
+.notice button { color: @window_bg_color; font-weight: 700; }
+.notice button:hover { background: alpha(@window_bg_color,0.16); }

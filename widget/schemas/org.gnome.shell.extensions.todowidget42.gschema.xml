@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.todowidget42" path="/org/gnome/shell/extensions/todowidget42/">
+    <key name="theme" type="s"><default>'dark'</default></key>
+    <key name="position-x" type="d"><default>97</default></key>
+    <key name="position-y" type="d"><default>6</default></key>
+
+    <key name="background-color" type="s"><default>'rgba(0, 0, 0, 0.8)'</default></key>
+    <key name="border-color" type="s"><default>'rgba(255, 255, 255, 0.2)'</default></key>
+    <key name="text-color" type="s"><default>'rgba(255, 255, 255, 0.9)'</default></key>
+    <key name="header-color" type="s"><default>'rgba(255, 255, 255, 0.9)'</default></key>
+    <key name="border-radius" type="i"><default>12</default></key>
+    <key name="padding-horizontal" type="i"><default>16</default></key>
+    <key name="padding-vertical" type="i"><default>12</default></key>
+
+    <key name="label-font-size" type="i">
+      <default>14</default>
+      <summary>Font size of the labels in pixels</summary>
+    </key>
+    <key name="widget-max-width" type="i">
+      <default>420</default>
+      <summary>Maximum width of the widget in pixels</summary>
+    </key>
+    <key name="wrap-tasks" type="b">
+      <default>true</default>
+      <summary>Wrap long task lines instead of truncating</summary>
+    </key>
+    <key name="show-badges" type="b">
+      <default>true</default>
+      <summary>Show styled badges for priorities and due dates</summary>
+    </key>
+    <key name="enable-animations" type="b">
+      <default>true</default>
+      <summary>Enable smooth UI animations</summary>
+    </key>
+    <key name="shortcut-add-task" type="as">
+      <default>['&lt;Super&gt;&lt;Alt&gt;t']</default>
+      <summary>Global keyboard shortcut to open the add task input</summary>
+    </key>
+    <key name="todo-file-path" type="s"><default>'~/todo.txt'</default></key>
+    <key name="update-interval" type="i"><default>5000</default></key>
+
+    <key name="lock-position" type="b"><default>false</default></key>
+    <key name="always-on-top" type="b">
+      <default>false</default>
+      <summary>Keep widget always on top of application windows</summary>
+    </key>
+    <key name="completed-behavior" type="s"><default>'cross'</default></key>
+    <key name="show-completed" type="b"><default>true</default></key>
+    <key name="projects-mode" type="s"><default>'icon'</default></key>
+    <key name="custom-project-icons" type="s"><default>'{}'</default></key>
+
+    <key name="extension-path" type="s"><default>''</default></key>
+  </schema>
+</schemalist>

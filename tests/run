@@ -1,0 +1,24 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
+set -eu
+cd "$(dirname "$0")/.."
+private="$(mktemp -d)"
+trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$private"' EXIT
+mkdir -m 700 "$private/home" "$private/run"
+export HOME="$private/home" TMPDIR="$private" XDG_CONFIG_HOME="$private/home/.config"
+export XDG_CACHE_HOME="$private/home/.cache" XDG_DATA_HOME="$private/home/.local/share"
+export XDG_STATE_HOME="$private/home/.local/state" XDG_RUNTIME_DIR="$private/run"
+export GSETTINGS_BACKEND=memory GIO_USE_VFS=local
+unset LAB ROOT
+glib-compile-schemas --strict --dry-run widget/schemas
+for zone in Asia/Shanghai America/New_York Pacific/Auckland; do
+    echo "$zone"
+    TZ="$zone" gjs -I app -I widget tests/model.js
+done
+gjs -I app -I widget tests/data.js
+python3 tests/race.py
+if [[ "${1:-}" == --gui ]]; then
+    command -v xvfb-run >/dev/null || { echo '图形测试需要 xvfb-run' >&2; exit 1; }
+    export NO_AT_BRIDGE=1 GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_USE_PORTAL=0
+    xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' dbus-run-session -- gjs -I app -I widget tests/gui.js
+fi

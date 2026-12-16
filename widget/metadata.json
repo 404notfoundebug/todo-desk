@@ -1,0 +1,12 @@
+{
+  "uuid": "todo-widget-42@local",
+  "name": "Todo Widget · GNOME 42",
+  "description": "Desktop tasks with plans, a Completed view, projects, notes and due dates, stored in ~/todo.txt. Local GNOME 42 port of Hamza-Djellal’s Todo Widget.",
+  "shell-version": [
+    "42"
+  ],
+  "version": 3,
+  "settings-schema": "org.gnome.shell.extensions.todowidget42",
+  "url": "https://github.com/404notfoundebug/todo-desk",
+  "version-name": "6-gnome42.3"
+}

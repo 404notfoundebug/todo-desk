@@ -1,0 +1,20 @@
+# Generated files
+gschemas.compiled
+__pycache__/
+*.py[cod]
+*.zip
+*.log
+*.swp
+*~
+
+# Local lists, backups and development settings
+todo.txt
+todo.txt.*
+done.txt
+*.bak
+backups/
+install-history/
+.env
+.env.*
+.vscode/
+.idea/
