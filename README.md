@@ -2,15 +2,29 @@
 
 在 Ubuntu 22.04 上用桌面小窗随手记事，用独立窗口查看一周或一个月的安排。两个界面读写同一份 `~/todo.txt`，关掉独立窗口后，小窗仍可单独使用。无需注册账号，可离线使用。
 
-**独立应用 1.3.1 · 桌面小窗第 4 版**　[下载源码和安装器（ZIP）](https://github.com/404notfoundebug/todo-desk/archive/refs/heads/main.zip) · [从旧版升级](#升级与回退) · [查看更新记录](CHANGELOG.md)
+**独立应用 1.3.1 · 桌面小窗第 4 版**　[下载源码和安装器（ZIP）](https://github.com/404notfoundebug/todo-desk/archive/refs/heads/main.zip) · [升级与回退](#升级与回退) · [完整变更记录](CHANGELOG.md) · [来源与许可](#来源与许可)
 
-本版支持按周查看任务、在悬浮月历中预览每日安排，以及一起选择开始和截止日期。月历只模糊它覆盖的清单区域，底下的内容变化时会实时更新。桌面小窗也能直接设置日期范围和优先级。
+## 版本更新说明
+
+**1.3.1 · 2026-12-25**　[悬浮月历](docs/images/month.png) 改用实时毛玻璃。展开和收起时，只有月历覆盖的清单区域会变模糊。背景随下方任务的变化实时更新，日期和任务数始终清晰。翻月时，清单保持原来的滚动位置。
+
+从 1.0 直接升级到 1.3.1，还会获得以下更新。
+
+| 版本 | 主要变化 |
+| --- | --- |
+| **1.3** | 切换日期时左右翻页，切换清单或项目时上下翻页。任务详情从右侧滑入或收回。关闭系统动画后直接切换。 |
+| **1.2.1** | 恢复圆角和蓝白配色，当前清单用蓝底白字突出显示。深色模式采用深蓝底色。 |
+| **1.2** | 月历展开时不再推开任务。窗口按钮移回右上角，按 F11 切换全屏。安装器支持单独更新应用。 |
+| **1.1** | 新增浅色、深色和跟随系统三种外观。可以[按星期查看任务](docs/images/week.png)、悬停预览每日安排，并在同一张日历中[选择起止日期](docs/images/plan.png)。 |
+| **小窗第 4 版** | 任务下方显示日期范围和开始时刻。新增或编辑任务时，可以设置截止日期，也可以[选择或清除优先级](docs/images/priority.png)。 |
+
+**原有清单无需迁移。** 使用第 3 版小窗时，请同时更新应用和小窗，再重载 GNOME Shell。已有第 4 版小窗时，只需更新并重开独立应用。
+
+[查看升级步骤](#升级与回退) · [查看本次代码变更](https://github.com/404notfoundebug/todo-desk/commit/c0c8640faec1bdad2fc5b3f1fecf8a3752156157)
+
+## 界面预览
 
 已在 GNOME Shell 42.9 和 X11 的隔离会话中验证，截图使用样例数据。Wayland 和其他 GNOME 大版本尚未验证。
-
-本项目由 404notfoundebug 独立维护。桌面小窗基于 [Hamza-Djellal 的 Todo Widget](https://github.com/Hamza-Djellal/todo-widget) 改编，2026-12-15 至 2026-12-16 完成 GNOME 42 移植和独立应用开发。项目与原作者及 GNOME 项目没有隶属关系。
-
-[GNU GPL 第 3 版](LICENSE) · [上游版权与许可声明](THIRD_PARTY_NOTICES.md)
 
 ![左侧是独立应用的周栏和任务详情，右侧是显示同一组样例任务的桌面小窗](docs/images/desktop.png)
 
@@ -132,6 +146,8 @@ bash tests/run --gui
 ```
 
 ## 来源与许可
+
+本项目由 404notfoundebug 独立维护。桌面小窗基于 [Hamza-Djellal 的 Todo Widget](https://github.com/Hamza-Djellal/todo-widget) 改编，2026-12-15 至 2026-12-16 完成 GNOME 42 移植和独立应用开发。项目与原作者及 GNOME 项目没有隶属关系。
 
 Copyright © 2026 Todo Desk contributors（本项目新增和修改的部分）
 
