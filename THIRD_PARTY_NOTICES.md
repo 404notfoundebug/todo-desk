@@ -6,7 +6,7 @@ Copyright © 2026 Todo Desk contributors（本项目新增和修改的部分）
 
 本版本整体按 GNU General Public License 第 3 版（GPL-3.0-only）分发。在许可条款下，你可以运行、研究、修改和再分发本软件。在适用法律允许的范围内，本软件不提供任何担保。完整条款见随附的 LICENSE，尤其是第 15、16 条。上游对原有代码授予的许可继续有效。
 
-项目源码和安装脚本见 <https://github.com/404notfoundebug/todo-desk>。
+此版本的完整源码和安装脚本随包提供。项目主页为 <https://github.com/404notfoundebug/todo-desk>。
 
 ## Todo Widget
 
@@ -16,6 +16,8 @@ Copyright © 2026 Todo Desk contributors（本项目新增和修改的部分）
 - 许可原文 <https://github.com/Hamza-Djellal/todo-widget/blob/00184c1f60c06f04d5cdaf25a78be293548742a7/LICENSE>
 
 2026-12-15 至 2026-12-16，Todo Desk 贡献者将小窗及设置移植到 GNOME 42，调整桌面布局、本地存储和中文界面，增加计划时间、已完成视图、编辑冲突处理以及独立窗口入口。独立应用复用小窗的清单解析和存储代码。移植后的 JavaScript 源码可直接编辑，安装时从 XML 生成 GSettings 配置。
+
+2026-12-25，Todo Desk 贡献者修改小窗的任务编辑器、清单解析、时间显示和样式，加入起止日期和优先级选择，并在独立应用中新增外观切换、周视图、月历与日期范围编辑。
 
 ## Vitals Widget
 

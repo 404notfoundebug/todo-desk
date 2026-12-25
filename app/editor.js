@@ -66,40 +66,51 @@ var Editor = class Editor {
         add(projectRow,label('项目','field-name'),add(row(0,'linked'),this.project,chooseProject));
         add(content,this.title,projectRow,U.line());
 
-        const planHead = row(4);
+        const planHead = row(5);
         this.planState = label('', 'small');
-        this.clearPlan = button('清空', () => this.setPlan(null),'flat small-button','清除计划日期与时刻');
-        add(planHead,pic('preferences-system-time-symbolic',15,'brand'),label('计划开始','section',true),
+        this.clearPlan = button('清空', () => this.setRange('',''),'flat small-button','清除开始、截止日期和时刻');
+        add(planHead,pic('desk-calendar-symbolic',17),label('计划时间','section',true),
             this.planState,this.clearPlan);
-        this.date = U.dateField('计划日期',d.plan?.date || '',this.modified,
-            key => this.chooseDay(key), '选择日期');
-        this.time = named(input('时:分',d.plan?.time || '',6,false), '时刻可留空，如 14:30 或 1430');
+        const dateInput = (name,value) => {
+            const entry = named(input('选择日期',value,8),name + '，如 2026-12-18');
+            entry.connect('changed',this.modified);
+            entry.connect('activate', () => host.saveEditor(this));
+            return {entry};
+        };
+        this.date = dateInput('开始日期',d.plan?.date || '');
+        this.due = dateInput('截止日期',d.due);
+        this.range = new imports.agenda.RangePicker(this);
+        this.date.menu = this.due.menu = this.range.menu;
+        this.dueTitle = label('截止日期','field-name',true);
+        const start = add(column(4),label('开始日期','field-name'),this.date.entry);
+        const end = add(column(4),this.dueTitle,this.due.entry);
+        const arrow = pic('go-next-symbolic',14,'quiet');
+        arrow.margin_top = this.range.menu.margin_top = 20;
+        const planRow = add(row(5,'date-fields'),start,arrow,end,this.range.menu);
+        this.time = named(input('不设时刻',d.plan?.time || '',7), '开始时刻可留空，如 14:30 或 1430');
         this.time.connect('changed', () => {
             if (!this.editing && !this.date.entry.text && this.time.text.trim())
                 this.date.entry.text = T.localDateKey();
             this.modified();
         });
         this.time.connect('activate', () => host.saveEditor(this));
-        const planRow = add(row(8), this.date.group,this.time);
         const quick = row(5,'quick-row');
         quick.homogeneous = true;
         this.later = button('+30 分钟', () => this.shift('later'),'quick','从原计划时刻推迟 30 分钟');
         this.tomorrow = button('明天', () => this.shift('tomorrow'),'quick','保留时刻，改到明天');
         this.monday = button('下周一', () => this.shift('monday'),'quick','保留时刻，改到下周一');
         add(quick,this.later,this.tomorrow,this.monday);
-        const due = column(5), priority = column(5);
-        this.due = U.dateField('截止日期',d.due,this.modified,null,'无截止日期');
         this.priority = U.combo(U.priorityOptions(),d.priority,'优先级');
         this.priority.connect('changed',this.modified);
-        this.dueTitle = label('截止日期','field-name',true);
-        add(due,this.dueTitle,this.due.group);
-        add(priority,label('优先级','field-name'),this.priority);
-        add(content, add(column(5),planHead,planRow,quick),add(row(8),due,priority),U.line());
+        const detailRow = add(row(9),add(column(4),label('开始时刻','field-name'),this.time),
+            add(column(4),label('优先级','field-name'),this.priority));
+        detailRow.homogeneous = true;
+        add(content,add(column(8,'schedule-section'),planHead,planRow,detailRow,quick),U.line());
         this.stepsBox = column(4);
         this.stepLabel = label('', 'small brand');
         const addStep = icon('list-add-symbolic','添加步骤', () => this.addStep({done:false,text:''},true), 'flat small-button');
         this.progress = style(new Gtk.ProgressBar(),'step-meter');
-        const head = add(row(7),pic('view-list-ordered-symbolic',15,'brand'),label('步骤','section'),this.stepLabel,spacer(),addStep);
+        const head = add(row(7),pic('desk-steps-symbolic',17),label('步骤','section'),this.stepLabel,spacer(),addStep);
         add(content,add(column(5),head,this.progress,this.stepsBox));
         for (const s of d.steps) this.addStep(s,false);
         this.updateSteps();
@@ -115,12 +126,12 @@ var Editor = class Editor {
         noteScroll.max_content_height = 155;
         noteScroll.vexpand = false;
         noteScroll.propagate_natural_height = true;
-        add(notes,add(row(7),pic('document-edit-symbolic',15,'brand'),label('备注','section')),noteScroll);
+        add(notes,add(row(7),pic('desk-note-symbolic',17),label('备注','section')),noteScroll);
 
         this.linksBox = column(5);
-        const lh = add(row(4),pic('insert-link-symbolic',15,'brand'),label('关联资料','section',true),
-            icon('document-open-symbolic','选择本地文件', () => this.pickFile(false),'flat small-button'),
-            icon('folder-open-symbolic','选择文件夹', () => this.pickFile(true),'flat small-button'),
+        const lh = add(row(4),pic('desk-link-symbolic',17),label('关联资料','section',true),
+            icon('desk-file-symbolic','选择本地文件', () => this.pickFile(false),'flat small-button'),
+            icon('desk-folder-symbolic','选择文件夹', () => this.pickFile(true),'flat small-button'),
             icon('list-add-symbolic','添加路径或网页链接', () => this.addLink('',true),'flat small-button'));
         add(content,U.line(),add(column(5),lh,this.linksBox),U.line(),notes);
         for (const target of d.links) this.addLink(target,false);
@@ -129,7 +140,7 @@ var Editor = class Editor {
         this.save = button(task ? '保存修改' : '添加任务', () => host.saveEditor(this),
             'suggested-action primary','保存  Ctrl + S');
         this.save.sensitive = !task;
-        this.remove = icon('edit-delete-symbolic','删除这条任务',() => host.removeTask(this),'flat danger');
+        this.remove = icon('desk-trash-symbolic','删除这条任务',() => host.removeTask(this),'flat danger');
         this.remove.visible = !!task;
         this.discard = button(task ? '还原' : '取消', () => host.revertEditor(this),'flat');
         add(footer,this.remove,spacer(),this.discard,this.save);
@@ -148,15 +159,22 @@ var Editor = class Editor {
     syncActions() {
         const date = this.date.entry.text, time = T.normalizePlanTime(this.time.text);
         this.later.sensitive = !!(time && T.dateFromKey(date));
-        this.clearPlan.sensitive = !!(date || this.time.text);
-        const past = T.dateFromKey(date) && M.past({plan:{date,time:time || ''}},new Date());
-        this.planState.label = this.task?.isCompleted ? '' : past ? '已过计划' :
-            date && !time ? '只设日期' : '';
-        U.toggle(this.planState,'late-plan',past);
-        const due = M.dueKey(this.due.entry.text);
-        const overdue = !this.task?.isCompleted && due && due < T.localDateKey();
-        this.dueTitle.label = overdue ? '截止日期 · 已逾期' : '截止日期';
-        U.toggle(this.dueTitle,'danger',overdue);
+        const due = M.dueKey(this.due.entry.text.trim());
+        this.clearPlan.sensitive = !!(date || this.time.text || this.due.entry.text);
+        const today = T.localDateKey();
+        const valid = !!T.dateFromKey(date);
+        const reversed = valid && !!due && date > due;
+        const past = valid && M.past({plan:{date,time:time || ''}},new Date());
+        const overdue = !this.task?.isCompleted && due && due < today;
+        const active = valid && due && (date < today || (date === today && (!time || past)));
+        this.planState.label = reversed ? '截止早于开始' : this.task?.isCompleted ? '' :
+            overdue ? '已逾期' : active ? '进行中' :
+            !due && past ? '已过计划' : valid && !time && !due ? '只设日期' : '';
+        U.toggle(this.planState,'danger',!!(overdue || reversed));
+        U.toggle(this.planState,'late-plan',!!(!due && past));
+        U.toggle(this.planState,'brand',this.planState.label === '进行中');
+        U.toggle(this.due.entry,'error',reversed);
+        U.toggle(this.dueTitle,'danger',overdue || reversed);
         this.discard.sensitive = !this.task || this.dirty;
     }
 
@@ -168,16 +186,15 @@ var Editor = class Editor {
         this.modified();
     }
 
-    chooseDay(key) {
-        if (!key) {
-            this.setPlan(null);
+    setRange(start,end) {
+        if (start === this.date.entry.text && end === this.due.entry.text && (start || !this.time.text))
             return;
-        }
-        if (!T.dateFromKey(this.date.entry.text) && this.date.entry.text.trim()) {
-            this.date.entry.text = key;
-            return;
-        }
-        this.shift(key);
+        this.editing = true;
+        this.date.entry.text = start;
+        this.due.entry.text = end;
+        if (!start) this.time.text = '';
+        this.editing = false;
+        this.modified();
     }
 
     shift(action) {
@@ -291,13 +308,13 @@ var Editor = class Editor {
             entry.visible = !path;
             display.visible = !!path;
         };
-        const edit = icon('document-edit-symbolic','编辑路径或网址', () => {
+        const edit = icon('desk-note-symbolic','编辑路径或网址', () => {
             display.visible = false;
             entry.visible = true;
             entry.grab_focus();
             entry.set_position(-1);
         },'flat tiny');
-        const menu = U.popup('insert-link-symbolic','重新关联本地文件或目录','flat tiny');
+        const menu = U.popup('desk-link-symbolic','重新关联本地文件或目录','flat tiny');
         menu.popover.set_child(add(column(3),
             button('更换文件', () => {menu.popdown(); this.pickFile(false,entry);},'flat'),
             button('更换文件夹', () => {menu.popdown(); this.pickFile(true,entry);},'flat')));
@@ -325,9 +342,15 @@ var Editor = class Editor {
     }
 
     values() {
+        const plan = M.planFrom(this.date.entry.text,this.time.text);
+        const due = this.due.entry.text.trim();
+        const end = M.dueKey(due);
+        if (plan && end && plan.date > end &&
+            (plan.date !== this.initial.plan?.date || due !== this.initial.due))
+            throw new Error('截止日期不能早于开始日期，请调整日期范围。');
         return {
-            title:this.title.text, tags:this.project.text, plan:M.planFrom(this.date.entry.text,this.time.text),
-            priority:this.priority.get_active_id() || '', due:this.due.entry.text,
+            title:this.title.text, tags:this.project.text, plan,
+            priority:this.priority.get_active_id() || '', due,
             note:this.note.buffer.text,
             steps:this.stepRows.filter(s => s.entry.text.trim() || s.check.active || s.existing)
                 .map(s => ({done:s.check.active,text:s.entry.text})),

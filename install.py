@@ -87,7 +87,9 @@ def build(tmp):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--undo',action='store_true',help='恢复最近一次安装前的程序文件')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--undo',action='store_true',help='恢复最近一次安装前的程序文件')
+    mode.add_argument('--app-only',action='store_true',help='只更新独立应用、图标和启动器，保留现有桌面小窗')
     args = parser.parse_args()
     if os.geteuid() == 0:
         raise RuntimeError('请使用自己的桌面账号安装，无需 sudo。')
@@ -120,6 +122,11 @@ def main():
                 raise RuntimeError('安装目录内已有其他文件，已停止。')
             build(tmp)
         expected = {k:digest(tmp/k) for k in DEST}
+        # Keep a complete rollback manifest compatible with previous installers.
+        # The copy in the app is self-contained. Never swap the live extension
+        # for an app-only upgrade, even when its bundled files differ.
+        if args.app_only:
+            expected['widget'] = old['widget']
         if old == expected:
             print('文件已是目标版本，未重复写入。')
             return
@@ -163,9 +170,16 @@ def main():
                 if (tmp/('previous-'+key)).exists():
                     (tmp/('previous-'+key)).rename(dst)
             raise
-    print('程序已回退。' if args.undo else '待办清单和第 3 版小窗已安装并校验。')
+    if args.undo:
+        print('程序已回退。')
+    elif args.app_only:
+        print('待办清单 1.3.1 已安装并校验，桌面小窗未改动。')
+    else:
+        print('待办清单 1.3.1 和第 4 版小窗已安装并校验。')
     print('程序备份位于', new_record)
-    print('清单和设置未改动。重载 GNOME Shell 或重新登录后，小窗版本更新。')
+    print('清单和设置未改动。请保存草稿后重开应用。')
+    if old['widget'] != expected['widget']:
+        print('重载 GNOME Shell 或重新登录后，小窗版本更新。')
 
 if __name__ == '__main__':
     try:

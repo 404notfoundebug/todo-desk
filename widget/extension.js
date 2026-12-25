@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Based on Hamza-Djellal/todo-widget 00184c1, version 6.
 // Modified 2026-12-16 for GNOME Shell 42, local plans and the desktop app.
+// Modified 2026-12-25 for calendar ranges and direct priority selection.
 const {St, GObject, GLib, Gio, Clutter, Pango, Meta, Shell} = imports.gi;
 const Main = imports.ui.main;
 const ExtensionUtils = imports.misc.extensionUtils;
 const Me = ExtensionUtils.getCurrentExtension();
-const {tr, splitTodoBlocks, splitTaskNote, appendTaskToken, serializePlannedTask, editPlannedTask, formatPlan,
+const {tr, splitTodoBlocks, splitTaskNote, appendTaskToken, formatSchedule, dueKey,
     formatDueDateBadge, getProjectIcon, parseTodoTasks, inProject, tasksForView} = Me.imports.todo;
 const {TaskEditor} = Me.imports.editor;
 const {DesktopLayer} = Me.imports.desktop;
@@ -268,10 +269,9 @@ const TodoWidget = GObject.registerClass({
         // The editor spans the card, so it stays visible on short screens and
         // does not scroll away when editing a task near the end of a long list.
         this._addEditor = new TaskEditor(null,
-            (raw, plan) => this._submitNewTask(raw, plan),
+            serialized => this._submitNewTask(serialized),
             () => {
-                this._addEditor.entry.set_text('');
-                this._addEditor.setPlan(null);
+                this._addEditor.reset();
                 this._toggleAddBox(false);
             }, () => this._queuePosition());
         this._addBox = this._addEditor.actor;
@@ -629,7 +629,7 @@ const TodoWidget = GObject.registerClass({
             return;
         const now = new Date();
         for (const {task, button, label} of this._planRows) {
-            const plan = formatPlan(task.plan, task.isCompleted, now);
+            const plan = formatSchedule(task, now);
             label.text = plan.label;
             button.style_class = 'todo-plan-button todo-plan-' + plan.state;
         }
@@ -659,11 +659,14 @@ const TodoWidget = GObject.registerClass({
         const label = new St.Label({
             style: 'font-size: ' + Math.max(11, fontSize - 2) + 'px;', y_align: Clutter.ActorAlign.CENTER,
         });
+        label.clutter_text.line_wrap = true;
+        label.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
         line.add_child(label);
         button.set_child(line);
         button.connect('clicked', () => this._beginEditTask(task.originalIndex, true));
-        this._scheduleTooltip(button, () => tr('Edit plan · ', '编辑计划时间 · ') +
-            task.plan.date + (task.plan.time ? ' ' + task.plan.time : ''));
+        this._scheduleTooltip(button, () => tr('Start ', '开始 ') +
+            task.plan.date + (task.plan.time ? ' ' + task.plan.time : '') +
+            (task.dueDate ? tr('  ·  Due ', '  ·  截止 ') + (dueKey(task.dueDate) || task.dueDate) : ''));
         content.add_child(button);
         this._planRows.push({task, button, label});
     }
@@ -913,10 +916,9 @@ const TodoWidget = GObject.registerClass({
         if (!task)
             return;
         this._editingTaskIndex = originalIndex;
-        const editor = this._editEditor = new TaskEditor(task, async (raw, plan) => {
+        const editor = this._editEditor = new TaskEditor(task, async serialized => {
             if (editor.saving)
                 return;
-            const serialized = editor.asCopy ? serializePlannedTask(raw, plan) : editPlannedTask(task, raw, plan);
             if (!serialized || (!editor.asCopy && serialized === task.rawLine)) {
                 this._cancelEditTask();
                 return;
@@ -976,8 +978,7 @@ const TodoWidget = GObject.registerClass({
             this._updateTodoList();
     }
 
-    async _submitNewTask(raw, plan) {
-        const serialized = serializePlannedTask(raw, plan);
+    async _submitNewTask(serialized) {
         if (!serialized || this._adding)
             return;
         this._adding = true;
@@ -986,8 +987,7 @@ const TodoWidget = GObject.registerClass({
         this._adding = false;
         if (!saved || this._destroyed || revision !== this._addEditor.revision)
             return;
-        this._addEntry.set_text('');
-        this._addEditor.setPlan(null);
+        this._addEditor.reset();
         if (this._shortcutGrab)
             this._toggleAddBox(false);
         else if (this._addBox.visible)
@@ -1159,7 +1159,7 @@ const TodoWidget = GObject.registerClass({
                 label.opacity = 145;
             }
             mainLine.add_child(label);
-            if (showBadges && task.dueDate) {
+            if (showBadges && task.dueDate && !(task.plan && dueKey(task.dueDate))) {
                 const dueInfo = formatDueDateBadge(task.dueDate, task.isCompleted);
                 const dueBadge = new St.Label({
                     text: dueInfo.label,

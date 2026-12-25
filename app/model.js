@@ -28,16 +28,63 @@ function weekDay(key) {
 }
 
 function dueKey(token, now = new Date()) {
-    if (!token) return '';
-    if (/^today$/i.test(token)) return T.localDateKey(now);
-    if (/^tomorrow$/i.test(token)) return T.dayKey(1, now);
-    const iso = /^(\d{4})[-/](\d\d?)[-/](\d\d?)$/.exec(token);
-    const old = /^(\d\d?)[-/](\d\d?)[-/](\d{4})$/.exec(token);
-    if (!iso && !old) return '';
-    let [y, m, d] = iso ? [+iso[1], +iso[2], +iso[3]] : [+old[3], +old[2], +old[1]];
-    if (old && m > 12 && d <= 12) [m, d] = [d, m];
-    const key = [y, pad(m), pad(d)].join('-');
-    return T.dateFromKey(key) ? key : '';
+    return T.dueKey(token, now);
+}
+
+// All grid arithmetic uses local noon. A week can straddle a month, a year,
+// or a daylight-saving boundary without becoming a 23/25-hour date offset.
+function weekKeys(day) {
+    const date = T.dateFromKey(day);
+    const skip = (date.getDay() + 6) % 7;
+    return Array.from({length:7}, (_,i) => T.dayKey(i - skip, date));
+}
+
+function monthKeys(day) {
+    const date = T.dateFromKey(day);
+    const first = new Date(date.getFullYear(),date.getMonth(),1,12);
+    const n = new Date(date.getFullYear(),date.getMonth()+1,0,12).getDate();
+    const skip = (first.getDay()+6)%7;
+    return Array.from({length:Math.ceil((skip+n)/7)*7}, (_,i) => T.dayKey(i-skip, first));
+}
+
+function moveMonth(day,delta) {
+    const date = T.dateFromKey(day);
+    const first = new Date(date.getFullYear(),date.getMonth()+delta,1,12);
+    const key = T.localDateKey(first);
+    return T.dateFromKey(key) ? key : day;
+}
+
+function dateScope(f) {
+    // A selected calendar date replaces the left sidebar's time shortcut.
+    // Project, priority, status, search and explicit filters still apply.
+    return ['@today','@week','@unscheduled','@past'].includes(f.view) ? '@all' : f.view;
+}
+
+function calendarItems(tasks,f,now = new Date()) {
+    return visible(tasks,{...f,view:dateScope(f),day:''},now);
+}
+
+// Index only the displayed keys, even for events spanning several years.
+// Counts cover the entire list, independently of the 100-row render limit.
+function dayBuckets(tasks, keys, now = new Date()) {
+    const byDay = new Map(keys.map(k => [k,[]]));
+    if (!keys.length) return byDay;
+    const first = keys[0], last = keys[keys.length - 1];
+    for (const task of tasks) {
+        const span = T.scheduleSpan(task,now);
+        if (!span.start) continue;
+        if (span.start === span.end || span.reversed) {
+            byDay.get(span.start)?.push(task);
+            if (span.reversed) byDay.get(span.end)?.push(task);
+            continue;
+        }
+        if (span.end < first || span.start > last) continue;
+        for (const key of keys) {
+            if (key > span.end) break;
+            if (key >= span.start) byDay.get(key).push(task);
+        }
+    }
+    return byDay;
 }
 
 function planFrom(date, time) {
@@ -321,15 +368,17 @@ function inView(t, view, now) {
 }
 
 function defaults(view) {
-    return {view, status: view === '@done' ? 'done' : 'open', project: '', when: '',
+    return {view, status: view === '@done' ? 'done' : 'open', project: '', when: '', day: '',
         priority: '', query: '', sort: ['@today', '@week', '@past'].includes(view) ? 'plan' : 'manual'};
 }
 
 function visible(tasks, f, now = new Date()) {
+    const view = f.day ? dateScope(f) : f.view;
     const words = f.query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
     const result = tasks.filter(t => {
         if ((f.status === 'open' && t.isCompleted) || (f.status === 'done' && !t.isCompleted)) return false;
-        if (!inView(t, f.view, now) || (f.project && !inView(t, f.project, now))) return false;
+        if (!inView(t, view, now) || (f.project && !inView(t, f.project, now))) return false;
+        if (f.day && !T.onDate(T.scheduleSpan(t,now),f.day)) return false;
         if (f.when && !(f.when.startsWith('@') ? inView(t, f.when, now) : t.plan?.date === f.when)) return false;
         if (f.priority && (t.priority || '-') !== f.priority) return false;
         return words.every(w => t.haystack.includes(w));
@@ -349,6 +398,7 @@ function visible(tasks, f, now = new Date()) {
 
 function group(task, filter, now = new Date()) {
     if (filter.sort !== 'plan') return '';
+    if (filter.day) return '';
     if (!task.plan) return '待安排';
     if (filter.view === '@today') return task.plan.time ? '按时刻安排' : '只设日期';
     const date = task.plan.date;

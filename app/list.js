@@ -2,24 +2,37 @@
 const {Gtk, Gdk, GObject, GLib, Pango} = imports.gi;
 const T = imports.todo;
 const M = imports.model;
+const A = imports.agenda;
+const Motion = imports.motion;
 const U = imports.ui;
 const {row,column,add,pad,style,label,button,icon,clipped,pic,spacer,toggle} = U;
 
 const VIEWS = [
-    ['@all','全部待办','view-list-symbolic','brand'],
-    ['@today','今天','weather-clear-symbolic','sun'],
-    ['@week','未来 7 天','x-office-calendar-symbolic','teal'],
-    ['@unscheduled','待安排','appointment-soon-symbolic','violet'],
-    ['@past','已过计划','alarm-symbolic','late-plan'],
-    ['@star','重要','starred-symbolic','sun'],
-    ['@done','已完成','emblem-ok-symbolic','teal'],
+    ['@all','全部待办','desk-list-symbolic'],
+    ['@today','今天','desk-sun-symbolic'],
+    ['@week','未来 7 天','desk-calendar-symbolic'],
+    ['@unscheduled','待安排','desk-inbox-symbolic'],
+    ['@past','已过计划','desk-clock-symbolic'],
+    ['@star','重要','desk-star-symbolic'],
+    ['@done','已完成','desk-done-symbolic'],
 ];
 const SORTS = [['manual','手动顺序'],['plan','计划时间'],['due','截止日期'],['priority','优先级'],['title','标题']];
-const COLORS = ['brand','teal','violet','berry','sun'];
-function color(name) {
-    let n = 0;
-    for (const c of name) n = (n * 31 + c.codePointAt(0)) % COLORS.length;
-    return COLORS[n];
+
+function sectionTitle(name) {
+    const lines = pic('desk-stripes-symbolic',16,'section-stripes');
+    return add(row(7),label(name,'side-heading'),lines);
+}
+
+function rowName(text, classes) {
+    const name = clipped(text,classes);
+    name.tooltip_text = null;
+    name.has_tooltip = true;
+    name.connect('query-tooltip', (_w,x,y,keyboard,tooltip) => {
+        if (!name.get_layout().is_ellipsized()) return false;
+        tooltip.set_text(name.label);
+        return true;
+    });
+    return name;
 }
 function title(f) {
     if (f.view.startsWith('#')) return f.view.slice(1);
@@ -43,9 +56,9 @@ var ListPane = class ListPane {
         this.showLimit = 100;
         this.sidebar = column(0,'side');
         this.sidebar.width_request = 186;
-        this.links = pad(column(3),11,18);
+        this.links = pad(new Motion.Selection(Gtk.Orientation.VERTICAL,3),11,18);
         this.filename = clipped('本地文件','small quiet');
-        this.fileIcon = pic('emblem-ok-symbolic',15,'teal');
+        this.fileIcon = pic('desk-done-symbolic',16,'brand');
         this.backups = icon('document-open-recent-symbolic','备份与恢复',() => host.history(),'flat small-button');
         const info = pad(add(row(8),this.fileIcon,add(column(2),label(host.sample?'样例清单':'本地清单','file-title'),this.filename),this.backups),16,11);
         add(this.sidebar,U.scroller(this.links),U.line(),info);
@@ -56,12 +69,13 @@ var ListPane = class ListPane {
         this.title.ellipsize = Pango.EllipsizeMode.END;
         this.count = label('','count');
         this.subtitle = clipped('', 'quiet subtitle');
-        this.filter = U.popup('view-list-bullet-symbolic','组合筛选','flat filter-button');
-        this.filter.set_child(add(row(4),pic('view-list-bullet-symbolic'),label('筛选')));
+        this.filter = U.popup('desk-filter-symbolic','组合筛选','flat filter-button');
+        this.filter.set_child(add(row(4),pic('desk-filter-symbolic'),label('筛选')));
         this.filter.popover.connect('show', () => this.filterMenu());
-        this.sort = U.popup('view-sort-ascending-symbolic','排序方式','flat filter-button');
+        this.sort = U.popup('desk-sort-symbolic','排序方式','flat filter-button');
         this.sort.popover.connect('show', () => this.sortMenu());
-        const heading = pad(column(4),22,20,10);
+        this.agenda = new A.DateBar(host);
+        const heading = pad(column(3),22,13,9);
         const nameBox = add(row(8),this.title,this.count,spacer());
         nameBox.hexpand = true;
         this.headingRow = add(row(4),nameBox,this.filter,this.sort);
@@ -69,19 +83,44 @@ var ListPane = class ListPane {
         this.selectedFilters = clipped('','small brand');
         this.filterLine = pad(add(row(5),this.selectedFilters,
             button('清除筛选', () => host.setFilters(M.defaults(host.f.view),true), 'flat small-button')),22,1,6);
-        this.tasks = pad(column(2),12,2,20);
+        this.tasks = pad(new Motion.Selection(Gtk.Orientation.VERTICAL,2,true),12,2,20);
         this.scroll = U.scroller(this.tasks);
-        add(this.center,heading,this.filterLine,this.scroll);
+        const content = add(column(0,'list-content'),heading,this.filterLine,this.scroll);
+        this.page = new Motion.Page(content);
+        add(this.center,this.agenda.box,this.agenda.wrapList(this.page));
         this.dragToken = GLib.uuid_string_random();
     }
 
-    nav(view, caption, iconName, tint, count) {
+    turnView(id) {
+        const f = this.host.f;
+        const from = f.day ? M.dateScope(f) : f.view;
+        // The map follows the visible sidebar, including sorted projects.
+        const order = [...this.navButtons.keys()];
+        if (id === from && f.day) return this.turnDay('');
+        if (id !== from && order.includes(id) && order.includes(from))
+            return this.page.turn('y',order.indexOf(id)-order.indexOf(from),from,id,
+                this.links,this.navButtons.get(from),this.navButtons.get(id));
+        return null;
+    }
+
+    turnDay(day) {
+        const from = this.host.f.day;
+        // The empty key (All) precedes every ISO date, across weeks and years.
+        if (day === from) return null;
+        const a = this.agenda;
+        const tab = key => key ? a.week.find(w => w.key === key)?.button : a.all;
+        const strip = a.headingPage.slide ? null : a.top;
+        return this.page.turn('x',day > from ? 1 : -1,from,day,strip,tab(from),tab(day));
+    }
+
+    nav(view, caption, iconName, count) {
         const b = style(new Gtk.Button(), 'flat nav');
-        const active = this.host.f.view === view;
+        const f = this.host.f;
+        const active = (f.day ? M.dateScope(f) : f.view) === view;
         toggle(b,'current',active);
-        const text = add(row(11),pic(iconName,17,tint),clipped(caption,'nav-name'),label(String(count),'nav-count'));
+        const text = add(row(11),pic(iconName,18),rowName(caption,'nav-name'),label(String(count),'nav-count'));
         b.set_child(text);
-        U.named(b, caption + '  ·  ' + count);
+        b.update_property([Gtk.AccessibleProperty.LABEL],[caption + '  ·  ' + count]);
         b.connect('clicked', () => this.host.chooseView(view));
         this.navButtons.set(view,b);
         this.links.append(b);
@@ -92,33 +131,43 @@ var ListPane = class ListPane {
         const tasks = h.doc.tasks;
         this.navButtons = new Map();
         U.clear(this.links);
-        this.links.append(pad(label('清单','side-heading'),10,0,6));
+        this.links.append(pad(sectionTitle('清单'),10,0,6));
         const counts = new Map();
         for (const t of tasks)
             for (const name of t.projects)
                 counts.set(name, (counts.get(name) || 0) + (t.isCompleted ? 0 : 1));
         h.projects = [...counts.keys()].sort((a,b) => a.localeCompare(b,'zh-CN'));
-        for (const [id, text, image, tint] of VIEWS) {
+        for (const [id, text, image] of VIEWS) {
             const n = tasks.filter(t => id === '@done' ? t.isCompleted : !t.isCompleted && M.inView(t,id,now)).length;
-            this.nav(id,text,image,tint,n);
+            this.nav(id,text,image,n);
         }
         this.links.append(pad(U.line(),9,12,9));
-        this.links.append(pad(label('项目','side-heading'),10,1,6));
-        this.nav('@inbox','未分类','folder-symbolic','quiet',tasks.filter(t=>!t.isCompleted && !t.projects.length).length);
+        this.links.append(pad(sectionTitle('项目'),10,1,6));
+        this.nav('@inbox','未分类','desk-folder-symbolic',tasks.filter(t=>!t.isCompleted && !t.projects.length).length);
         for (const project of h.projects)
-            this.nav('#'+project,project,'folder-symbolic',color(project),counts.get(project));
+            this.nav('#'+project,project,'desk-folder-symbolic',counts.get(project));
         const path = h.file?.path;
         this.filename.label = path ? GLib.path_get_basename(path) : '未连接';
         this.filename.tooltip_text = path || '';
-        this.fileIcon.icon_name = h.issue ? 'dialog-warning-symbolic' : 'emblem-ok-symbolic';
+        this.fileIcon.icon_name = h.issue ? 'dialog-warning-symbolic' : 'desk-done-symbolic';
         toggle(this.fileIcon,'danger',!!h.issue);
     }
 
+    stopFilling() {
+        if (this.fill) GLib.source_remove(this.fill);
+        this.fill = 0;
+    }
+
     render(reset = false, nav = true) {
+        this.stopFilling();
+        if (this.tasks.path) this.tasks.stop();
         const h = this.host;
         const f = h.f;
         const now = new Date();
         if (nav) this.renderNav(now);
+        else for (const [id,b] of this.navButtons)
+            toggle(b,'current',id === (f.day ? M.dateScope(f) : f.view));
+        this.agenda.update(now);
         if (reset) {
             this.showLimit = 100;
             this.scroll.vadjustment.value = 0;
@@ -127,13 +176,14 @@ var ListPane = class ListPane {
         this.visible = items;
         const selected = items.indexOf(h.editor?.task);
         if (selected >= this.showLimit) this.showLimit = Math.ceil((selected+1)/100)*100;
-        this.title.label = title(f);
+        this.title.label = f.day ? A.dateTitle(f.day) : title(f);
         this.title.tooltip_text = this.title.label.length > 7 ? this.title.label : null;
         this.count.label = String(items.length);
         const sortName = SORTS.find(v => v[0] === f.sort)[1];
         const today = T.localDateKey(now);
         const date = (now.getMonth()+1) + '月' + now.getDate() + '日  ' + M.weekDay(today);
-        const sub = f.view === '@week' ? date + ' 至 ' + M.dateLabel(T.dayKey(6,now),now) :
+        const sub = f.day ? f.day.slice(0,4) + '年    ·    ' + title({...f,view:M.dateScope(f)}) :
+            f.view === '@week' ? date + ' 至 ' + M.dateLabel(T.dayKey(6,now),now) :
             f.view === '@unscheduled' ? '尚未设置计划日期' : f.view === '@past' ? '已到计划时刻，仍待处理' :
             f.view === '@done' ? '取消勾选即可恢复任务' : date;
         this.subtitle.label = sub + '    ·    ' + sortName;
@@ -153,31 +203,49 @@ var ListPane = class ListPane {
             const done = f.view === '@done';
             const placeholder = pad(column(12),18,48,0);
             placeholder.halign = Gtk.Align.CENTER;
-            const desc = filtered ? '没有匹配的任务' : done ? '暂无已完成任务' :
+            const desc = filtered ? '没有匹配的任务' : done ? '暂无已完成任务' : f.day ? '当天没有安排' :
                 f.view === '@today' ? '今天还没有安排' : f.view === '@past' ? '计划已跟上' : '这里还没有待办';
             const b = filtered ? button('清空搜索和筛选', () => h.chooseView(f.view), 'flat brand')
-                : done || f.view === '@past' ? button('查看全部待办', () => h.chooseView('@all'), 'flat brand')
-                    : button('新建任务', () => h.create(), 'flat brand');
+                : done || (!f.day && f.view === '@past') ? button('查看全部待办', () => h.chooseView('@all'), 'flat brand')
+                    : button(f.day ? '新建当日任务' : '新建任务', () => h.create(), 'flat brand');
             const l = label(desc,'quiet');
             l.halign = Gtk.Align.CENTER;
-            add(placeholder,pic('emblem-ok-symbolic',32,'soft'),l,b);
+            add(placeholder,pic('desk-done-symbolic',32,'soft'),l,b);
             this.tasks.append(placeholder);
             return;
         }
-        let last = '';
-        for (const t of items.slice(0,this.showLimit)) {
+        let last = '', index = 0;
+        const limit = Math.min(items.length,this.showLimit);
+        const appendRow = () => {
+            const t = items[index++];
             const group = M.group(t,f,now);
             if (group && last !== group) {
                 this.tasks.append(pad(label(group,'group-heading'),10,last ? 15 : 6,4));
                 last = group;
             }
             this.taskRow(t,now);
-        }
-        if (items.length > this.showLimit)
+        };
+        const more = () => {
+            if (items.length <= limit) return;
             this.tasks.append(button('再显示 ' + Math.min(100,items.length-this.showLimit) + ' 条',() => {
                 this.showLimit += 100;
                 this.render(false,false);
             },'flat brand'));
+        };
+        // Do not hold up the first frame to construct a hundred offscreen
+        // rows. Other refreshes keep the full list for scroll restoration.
+        const viewport = Math.ceil(this.scroll.get_height()/47) + 2;
+        const initial = reset && this.page.slide ? Math.min(limit,viewport) : limit;
+        while (index < initial) appendRow();
+        if (index === limit) return more();
+        this.fill = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE,() => {
+            const deadline = GLib.get_monotonic_time() + 3500;
+            do { appendRow(); } while (index < limit && GLib.get_monotonic_time() < deadline);
+            if (index < limit) return GLib.SOURCE_CONTINUE;
+            this.fill = 0;
+            more();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     focusTask(task) {
@@ -207,14 +275,7 @@ var ListPane = class ListPane {
             host.toggleTask(task);
         });
         const select = style(new Gtk.Button({hexpand:true}),'flat task-open');
-        const name = clipped(task.text || task.note.split('\n')[0] || '未命名任务','task-name');
-        name.tooltip_text = null;
-        name.has_tooltip = true;
-        name.connect('query-tooltip', (_w,x,y,keyboard,tooltip) => {
-            if (!name.get_layout().is_ellipsized()) return false;
-            tooltip.set_text(name.label);
-            return true;
-        });
+        const name = rowName(task.text || task.note.split('\n')[0] || '未命名任务','task-name');
         if (task.isCompleted) {
             style(name,'quiet');
             const attrs = new Pango.AttrList();
@@ -223,47 +284,56 @@ var ListPane = class ListPane {
         }
         const body = add(column(6),name);
         const summary = [];
-        if (task.plan) {
+        const due = M.dueKey(task.dueDate,now);
+        const range = task.plan && due;
+        if (range) {
+            const {label:interval,state} = T.formatSchedule(task,now);
+            const caption = task.plan.date === due ?
+                M.dateLabel(due,now) + (task.plan.time ? '  ' + task.plan.time : '') + '  ·  当天截止' : interval;
+            const status = state === 'past' && due < T.localDateKey(now) ? '逾期 ' : '';
+            summary.push([status + caption,state === 'past' ? 'danger' : state === 'today' ? 'brand' : 'quiet']);
+        } else if (task.plan) {
             const old = !task.isCompleted && M.past(task,now);
             const when = (host.f.view === '@today' && task.plan.time ? '' : M.dateLabel(task.plan.date,now)+' ') +
                 (task.plan.time || '');
             summary.push([(old ? '已过计划 ' : '') + when.trim(), old ? 'late-plan' :
                 (task.plan.date === T.localDateKey(now) && !task.isCompleted ? 'brand' : 'quiet')]);
         }
-        if (task.dueDate) {
-            const date = M.dueKey(task.dueDate,now);
+        if (task.dueDate && !range) {
+            const date = due;
             const overdue = !task.isCompleted && date && date < T.localDateKey(now);
             summary.push([(overdue ? '逾期 ' : '截止 ') + M.dateLabel(date || task.dueDate,now),
                 overdue ? 'danger' : 'quiet']);
         }
-        if (task.priority && task.priority !== 'A') summary.push(['(' + task.priority + ')','violet']);
-        if (task.projects.length) summary.push([task.projects.map(p => '#' + p).join(' '),color(task.projects[0])]);
+        if (task.priority && task.priority !== 'A') summary.push(['(' + task.priority + ')','rank']);
+        if (task.projects.length) summary.push([task.projects.map(p => '#' + p).join(' '),'project']);
         const meta = row(7,'task-meta');
         for (const [i,[text,tone]] of summary.entries()) {
             if (i) meta.append(label('·','soft small'));
             const chunk = label(text,'small ' + tone);
+            chunk.tooltip_text = text;
             chunk.ellipsize = Pango.EllipsizeMode.END;
             if (i === summary.length - 1) {
                 chunk.hexpand = true;
                 chunk.max_width_chars = 1;
-            } else chunk.max_width_chars = 21;
+            } else chunk.max_width_chars = i === 0 && range ? 34 : 21;
             meta.append(chunk);
         }
         if (!summary.length) meta.append(spacer());
         meta.tooltip_text = summary.length ? summary.map(s=>s[0]).join('   ·   ') : null;
         if (task.steps.length) {
-            const steps = add(row(3),pic('view-list-ordered-symbolic',13,'quiet'),
+            const steps = add(row(3),pic('desk-steps-symbolic',13,'quiet'),
                 label(task.checked + '/' + task.steps.length,'small quiet'));
             steps.tooltip_text = '已完成 ' + task.checked + ' / ' + task.steps.length + ' 步';
             meta.append(steps);
         }
-        if (task.links.length) meta.append(pic('insert-link-symbolic',14,'quiet'));
-        if (task.note.trim()) meta.append(pic('document-edit-symbolic',13,'quiet'));
+        if (task.links.length) meta.append(pic('desk-link-symbolic',14,'quiet'));
+        if (task.note.trim()) meta.append(pic('desk-note-symbolic',13,'quiet'));
         if (summary.length || task.steps.length || task.links.length || task.note.trim()) body.append(meta);
         select.set_child(body);
         select.connect('clicked', () => host.select(task));
         const star = task.priority === 'A';
-        const starButton = icon(star?'starred-symbolic':'non-starred-symbolic',
+        const starButton = icon(star?'desk-starred-symbolic':'desk-star-symbolic',
             star?'取消重要':task.priority?'调整优先级':'标为重要',
             () => host.starTask(task),'flat small-button ' + (star ? 'star' : 'soft'));
         add(line,check,select,starButton);
@@ -313,7 +383,7 @@ var ListPane = class ListPane {
                 this.sort.popdown();
                 h.setFilters({...h.f,sort:key});
             }, 'flat');
-            b.set_child(add(row(18),label(name,'',true),h.f.sort === key ? pic('emblem-ok-symbolic',15,'brand') : null));
+            b.set_child(add(row(18),label(name,'',true),h.f.sort === key ? pic('desk-done-symbolic',15,'brand') : null));
             menu.append(b);
         }
         if (h.f.sort === 'manual' && h.editor?.task) {

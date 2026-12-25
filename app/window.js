@@ -2,6 +2,7 @@
 const {Adw, Gtk, GLib, Gdk, Gio} = imports.gi;
 const T = imports.todo, M = imports.model, D = imports.data;
 const U = imports.ui, Lists = imports.list, Editors = imports.editor;
+const Motion = imports.motion;
 const {row,column,add,pad,label,button,icon,pic,style,spacer,clipped} = U;
 const safeIndex = (doc, t) => {
     if (!t) return null;
@@ -22,6 +23,7 @@ var Desktop = class Desktop {
         this.projects = [];
         this.dead = this.busy = this.loading = this.retry = this.conflict = false;
         this.editor = this.file = null;
+        this.emptyDetail = false;
         this.issue = '';
         this.navMode = null;
         this.detailMode = null;
@@ -30,6 +32,8 @@ var Desktop = class Desktop {
         this.win = new Gtk.ApplicationWindow({application:app,title:this.sample?'待办清单 · 样例':'待办清单',
             default_width:1160,default_height:760});
         this.win.set_size_request(384,416);
+        Gtk.IconTheme.get_for_display(this.win.get_display()).add_search_path(
+            GLib.build_filenamev([this.root,'app','icons']));
         this.win.connect('close-request',() => {
             if (this.busy) { this.notice('正在保存，请稍候。'); return true; }
             if (this.editor?.dirty) {
@@ -52,17 +56,19 @@ var Desktop = class Desktop {
         this.split = row();
         this.split.vexpand = true;
         this.panel = new Lists.ListPane(this);
-        this.sep1 = U.line(true);
-        this.sep2 = U.line(true);
         this.slot = column(0,'detail');
-        this.slot.width_request = 346;
-        add(this.split,this.panel.sidebar,this.sep1,this.panel.center,this.sep2,this.slot);
-        add(this.layout,this.banner,this.split);
+        this.left = new Motion.Drawer(this.panel.sidebar,186,false);
+        this.right = new Motion.Drawer(this.slot,346,true);
+        add(this.split,this.left.reveal,this.panel.center,this.right.reveal);
+        this.sections = new Motion.Page(this.split,Motion.DRAWER_MS);
+        add(this.layout,this.banner,this.sections);
         this.keys();
         this.win.connect('notify::default-width', () => this.adapt());
+        this.win.connect('notify::default-height', () => this.adapt());
         this.win.connect('map', () => this.adapt());
         this.win.connect('notify::is-active', () => {
             if (this.win.is_active && !this.dead) this.requestRead();
+            else this.panel.agenda.hidePreview();
         });
         this.settingsChanged = this.settings?.connect('changed::todo-file-path', () => this.checkPath());
         this.timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT,3,() => {
@@ -82,15 +88,16 @@ var Desktop = class Desktop {
     }
 
     header() {
+        style(this.win,'desk-shell');
         const bar = this.bar = style(new Gtk.HeaderBar({decoration_layout: ':minimize,maximize,close'}),'desk-header');
         this.win.set_titlebar(bar);
-        this.navButton = icon('sidebar-show-symbolic','展开或收起分类', () => {
+        this.navButton = icon('desk-sidebar-symbolic','展开或收起分类', () => {
             this.navMode = !this.panel.sidebar.visible;
             if (this.width < 985 && this.navMode) this.detailMode = false;
             this.adapt();
         });
         const mark = Gtk.Image.new_from_file(GLib.build_filenamev([this.root,'app','io.local.TodoDesk.svg']));
-        mark.pixel_size = 25;
+        mark.pixel_size = 24;
         this.brand = add(row(7),mark,label(this.sample ? '待办清单 · 样例' : '待办清单','header-title'));
         this.brand.margin_start = 6;
         bar.pack_start(this.navButton);
@@ -114,6 +121,7 @@ var Desktop = class Desktop {
         command('新建任务      Ctrl + N', () => this.create());
         command('搜索任务      Ctrl + F', () => this.focusSearch());
         command('重新加载      Ctrl + R', () => this.reload());
+        command('切换全屏      F11', () => this.toggleFullscreen());
         menu.append(U.line());
         command('备份与恢复…',() => this.history());
         command('查看清单信息',() => this.info());
@@ -123,6 +131,8 @@ var Desktop = class Desktop {
             GLib.build_filenamev([this.root, 'app', 'io.local.TodoDesk.svg'])));
         this.more.popover.set_child(menu);
         bar.pack_end(this.more);
+        this.appearance = new imports.appearance.Appearance(this);
+        bar.pack_end(this.appearance.menu);
         this.addButton = style(new Gtk.Button({valign:Gtk.Align.CENTER}),'suggested-action primary');
         this.addText = label('新建任务');
         this.addButton.set_child(add(row(5),pic('list-add-symbolic'),this.addText));
@@ -131,12 +141,18 @@ var Desktop = class Desktop {
         bar.pack_end(this.addButton);
     }
 
+    toggleFullscreen() {
+        if (this.win.is_fullscreen()) this.win.unfullscreen();
+        else this.win.fullscreen();
+    }
+
     keys() {
         const actions = [
             ['new','<Control>n',() => this.create()],
             ['search','<Control>f',() => this.focusSearch()],
             ['save','<Control>s',() => { if (this.editor) this.saveEditor(this.editor); }],
             ['refresh','<Control>r',() => this.reload()],
+            ['fullscreen','F11',() => this.toggleFullscreen()],
             ['close','<Control>w',() => this.win.close()],
         ];
         for (const [name,code,fn] of actions) {
@@ -148,7 +164,12 @@ var Desktop = class Desktop {
         const shortcuts = new Gtk.EventControllerKey();
         shortcuts.connect('key-pressed', (_,key) => {
             if (key !== Gdk.KEY_Escape) return false;
-            if (this.editor && this.slot.visible) { this.closeDetail(); return true; }
+            if (this.panel.agenda.expanded && this.panel.center.visible) {
+                this.panel.agenda.setExpanded(false);
+                return true;
+            }
+            if (this.win.is_fullscreen()) { this.win.unfullscreen(); return true; }
+            if (this.slot.visible) { this.closeDetail(); return true; }
             if (this.width < 610 && this.panel.sidebar.visible) {
                 this.navMode = false;
                 this.adapt();
@@ -160,6 +181,7 @@ var Desktop = class Desktop {
     }
 
     focusSearch() {
+        if (this.panel.agenda.expanded) this.panel.agenda.setExpanded(false);
         if (this.width < 710) {
             this.navMode = this.detailMode = false;
             this.adapt();
@@ -170,26 +192,42 @@ var Desktop = class Desktop {
 
     adapt() {
         if (!this.layoutReady || this.dead) return;
-        const w = this.win.get_default_size()[0] || 1160;
+        const [w,height] = this.win.get_default_size();
+        const resize = this.width !== w || this.height !== height;
         const bp = n => n >= 985 ? 3 : n >= 710 ? 2 : n >= 575 ? 1 : 0;
         if (bp(w) !== bp(this.width)) {
             this.navMode = null;
             this.detailMode = this.editor?.dirty ? true : null;
         }
         this.width = w;
+        this.height = height;
         this.brand.visible = w >= 845;
+        U.toggle(this.bar,'compact-header',w < 570);
         this.addText.visible = w >= 635;
+        this.search.placeholder_text = w >= 835 ? '搜索标题、备注或项目   Ctrl + F' :
+            w >= 635 ? '搜索任务   Ctrl + F' : '搜索';
         this.search.set_size_request(w >= 835 ? 303 : w >= 635 ? 206 : 102,-1);
-        const hasDetail = !!this.editor && (this.detailMode ?? w >= 985);
+        const hasDetail = (!!this.editor || (this.emptyDetail && w >= 985)) && (this.detailMode ?? w >= 985);
         const hasNav = (this.navMode ?? w >= 575) && (w >= 985 || !hasDetail);
         const hasList = !(hasDetail && w < 710) && !(hasNav && w < 575);
-        this.panel.sidebar.visible = hasNav;
-        this.sep1.visible = hasNav && hasList;
-        this.panel.sidebar.hexpand = !hasList;
+        // At phone widths a single panel fills the viewport. A whole page
+        // takes the place of a drawer, without competing for minimum width.
+        const section = hasList ? 1 : hasNav ? 0 : 2;
+        const animate = !resize && this.section !== undefined && !this.syncing && Motion.enabled(this.split);
+        if (animate && this.section !== section)
+            this.sections.turn('x',section-this.section,this.section,section);
+        else if (resize) {
+            const a = this.panel.agenda;
+            for (const page of [this.sections,this.panel.page,this.right.page,a.headingPage,a.weekPage,a.monthPage,a.gridPage])
+                page?.finish();
+        }
+        const drawers = animate && hasList && this.section === section;
+        this.section = section;
+        this.left.show(hasNav,!hasList,drawers);
+        this.right.show(hasDetail,!hasList,drawers);
         this.panel.center.visible = hasList;
-        this.sep2.visible = hasList && hasDetail;
-        this.slot.visible = hasDetail;
-        this.slot.hexpand = !hasList;
+        if (!hasList && this.panel.agenda.expanded) this.panel.agenda.setExpanded(false);
+        this.panel.agenda.resize(w - (hasNav ? 187 : 0) - (hasDetail ? 347 : 0),height);
         this.panel.filter.get_child().get_last_child().visible = w >= 1035 || (w >= 610 && !hasDetail);
     }
 
@@ -208,6 +246,7 @@ var Desktop = class Desktop {
         }, 'flat') : null;
         add(bar,message,action,icon('window-close-symbolic','关闭提示',() => this.dismissNotice(),'flat tiny'));
         this.overlay.add_overlay(bar);
+        Motion.floatIn(bar,true,14);
         const timeout = U.later(() => {
             this.toast.timeout = 0;
             this.dismissNotice();
@@ -226,6 +265,9 @@ var Desktop = class Desktop {
         if (this.dead) return;
         this.win.set_focus(null);
         this.dismissNotice();
+        this.panel.stopFilling();
+        this.panel.agenda.hidePreview();
+        this.appearance.stop();
         this.dead = true;
         for (const id of [this.timer,this.refresh]) if (id) GLib.source_remove(id);
         if (this.settingsChanged) this.settings.disconnect(this.settingsChanged);
@@ -262,28 +304,44 @@ var Desktop = class Desktop {
 
     chooseView(id) {
         this.guard(() => {
+            const move = this.panel.turnView(id);
             this.f = M.defaults(id);
+            this.panel.agenda.reset();
             this.search.text = '';
-            this.detailMode = null;
+            if (this.width < 985) this.detailMode = null;
             if (this.width < 575) this.navMode = false;
-            this.setEditor(null);
-            this.panel.render(true);
-            this.matchSelection(true);
-            this.adapt();
+            this.panel.render(true,false);
+            const selected = this.width >= 985 && this.detailMode !== false ? this.panel.visible[0] : null;
+            this.setEditor(selected,null,{move});
         });
     }
 
     setFilters(values, reset = false) {
+        const move = this.panel.turnDay(values.day);
         this.f = reset ? {...values, query:this.f.query,sort:this.f.sort} : values;
         this.panel.render(true,false);
-        this.matchSelection(false);
+        this.matchSelection(false,move);
     }
 
-    setEditor(task, preset = null, show = null, y = 0) {
+    setEditor(task, preset = null, {show = null, y = 0, move = null} = {}) {
+        const placeholder = !task && !preset && show !== false &&
+            (!!this.f.day || !!(move && this.slot.visible && this.width >= 985));
+        const next = task || preset || placeholder;
+        if (move && next && this.slot.visible && task !== this.editor?.task) {
+            const rows = this.panel.itemRows;
+            if (move.to === task && move.axis === 'y')
+                this.right.page.play(move,this.panel.tasks,rows.get(move.from)?.box,rows.get(task)?.box);
+            else this.right.page.play(move);
+        } else this.right.page.finish();
         if (this.win.get_focus()?.is_ancestor(this.slot))
             this.win.set_focus(null);
-        U.clear(this.slot);
+        this.emptyDetail = placeholder;
         this.editor = null;
+        if (show !== null) this.detailMode = show;
+        // Capture the outgoing inspector before detaching its children.
+        // On small windows the outgoing drawing is the entire content area.
+        if (!next) this.adapt();
+        U.clear(this.slot);
         if (task || preset) {
             const editor = this.editor = new Editors.Editor(this,task,preset);
             editor.container.vexpand = true;
@@ -291,18 +349,26 @@ var Desktop = class Desktop {
             if (y) U.later(() => {
                 if (this.editor === editor && !this.dead) editor.scroll.vadjustment.value = y;
             },40);
+        } else if (placeholder) {
+            // Keep the calendar under the pointer while browsing empty days.
+            const empty = add(column(12),pic('desk-calendar-symbolic',36,'soft'),
+                label('未选择任务','quiet'));
+            empty.halign = empty.valign = Gtk.Align.CENTER;
+            empty.vexpand = true;
+            const close = icon('window-close-symbolic','收起详情',() => this.closeDetail(),'flat small-button');
+            add(this.slot,pad(add(row(6),label('任务详情','section-title',true),close),17,13,9),empty);
         }
-        if (show !== null) this.detailMode = show;
         this.panel.focusTask(task);
-        this.adapt();
+        if (next) this.adapt();
     }
 
-    matchSelection(auto) {
+    matchSelection(auto,move = null) {
         if (this.editor?.dirty || this.conflict) return;
         const items = this.panel.visible || [];
         if (this.editor && items.includes(this.editor.task)) return;
         if (this.editor && !this.editor.task) return;
-        this.setEditor((auto || this.detailMode !== false) && this.width >= 985 ? items[0] : null);
+        const selected = (auto || this.detailMode !== false) && this.width >= 985 ? items[0] : null;
+        this.setEditor(selected,null,{move});
     }
 
     select(task) {
@@ -313,13 +379,19 @@ var Desktop = class Desktop {
             return;
         }
         this.guard(() => {
-            if (this.doc.tasks.includes(task)) this.setEditor(task,null,true);
+            if (!this.doc.tasks.includes(task)) return;
+            const from = this.editor?.task;
+            const order = this.panel.visible;
+            const delta = order.indexOf(task) - order.indexOf(from);
+            const move = from && order.includes(from) && order.includes(task) ? {axis:'y',sign:Math.sign(delta),from,to:task} :
+                {axis:'x',sign:1,from,to:task};
+            this.setEditor(task,null,{show:true,move});
         });
     }
 
     closeDetail() {
         this.guard(() => {
-            this.setEditor(null,null,false);
+            this.setEditor(null,null,{show:false});
             if (this.deferredPath) this.checkPath();
         });
     }
@@ -333,14 +405,16 @@ var Desktop = class Desktop {
     }
 
     create() {
+        if (this.panel.agenda.expanded) this.panel.agenda.setExpanded(false);
         this.guard(() => {
             if (!this.file?.loaded || this.issue || this.deferredPath)
                 return this.notice('请先检查清单文件。');
             const f = this.f;
             const tag = f.view.startsWith('#') ? f.view : f.project.startsWith('#') ? f.project : '';
-            const date = T.dateFromKey(f.when) ? f.when : ['@today','@week'].includes(f.view) ? T.localDateKey() : '';
+            const date = f.day || (T.dateFromKey(f.when) ? f.when :
+                ['@today','@week'].includes(f.view) ? T.localDateKey() : '');
             this.setEditor(null,{tags:tag ? [tag] : [],priority:f.view === '@star'?'A':'',
-                plan:date ? {date,time:''} : null},true);
+                plan:date ? {date,time:''} : null},{show:true,move:{axis:'x',sign:1,from:this.editor?.task,to:'new'}});
             this.editor.title.grab_focus();
         });
     }
@@ -399,7 +473,9 @@ var Desktop = class Desktop {
             if (changed || this.issue) {
                 this.issue = '';
                 this.lastMinute = Math.floor(Date.now()/60000);
-                this.external(M.parse(file.text),initial);
+                this.syncing = true;
+                try { this.external(M.parse(file.text),initial); }
+                finally { this.syncing = false; }
             }
         } catch (err) {
             if (this.dead || file !== this.file || this.busy) return;
@@ -488,12 +564,13 @@ var Desktop = class Desktop {
             let selected = available.includes(keep) ? keep : null;
             if (opts.newTask && target && !available.includes(target)) {
                 this.f = M.defaults('@all');
+                this.panel.agenda.reset();
                 this.search.text = '';
                 selected = target;
             }
             if (opts.restore || opts.remove) selected = null;
             if (!selected && this.width < 985) this.detailMode = false;
-            this.setEditor(selected,null,null,opts.keepScroll ? y : 0);
+            this.setEditor(selected,null,{y:opts.keepScroll ? y : 0});
             this.panel.render(!!opts.restore);
             if (opts.newTask || opts.move) this.panel.reveal(selected);
             if (opts.undo) {
@@ -707,7 +784,7 @@ var Desktop = class Desktop {
         where.selectable = true;
         const backup = U.wrapped(this.file?.backupDir || '','small');
         backup.selectable = true;
-        add(body,label('待办清单 1.0','section-title'),
+        add(body,label('待办清单 1.3.1','section-title'),
             U.wrapped(this.sample ? '样例模式使用单独的临时目录。' : '使用与桌面小窗相同的本地清单，关闭窗口后应用退出。'),
             label('当前文件','section'),where,label('本地备份目录','section'),backup,
             U.wrapped('Ctrl + N 新建　Ctrl + F 搜索　Ctrl + S 保存　Esc 返回','small quiet'),

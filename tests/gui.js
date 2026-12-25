@@ -5,6 +5,7 @@ imports.gi.versions.Gdk='4.0';
 imports.gi.versions.Adw='1';
 const {Gtk,Adw,GLib,Gio,Gdk}=imports.gi;
 const root=GLib.get_current_dir();
+imports.searchPath.push(root+'/tests');
 const T=imports.todo,M=imports.model,D=imports.data,U=imports.ui;
 const Desktop=imports.window.Desktop;
 const tmp=GLib.dir_make_tmp('todo-desk-gui-XXXXXX');
@@ -23,8 +24,12 @@ async function until(test,description,ms=3000) {
 }
 async function idle() {
     await wait(90);
-    await until(()=>!h.busy && !h.loading, 'I/O timeout');
+    const ready=()=>!h.busy && !h.loading;
+    await until(ready, 'I/O timeout');
+    // A write deferred behind a file monitor read may begin on the
+    // following main-loop turn, in particular with a software GL renderer.
     await wait(75);
+    await until(ready, 'deferred I/O timeout');
 }
 const click=w=>w.emit('clicked');
 function buttonNamed(parent,value) {
@@ -42,6 +47,127 @@ function shot(name) {
     if(GLib.getenv('LAB') && GLib.getenv('ROOT') && GLib.get_home_dir()===GLib.getenv('ROOT')+'/home')
         GLib.spawn_sync(null,['/usr/bin/python3',GLib.getenv('LAB')+'/shot.py',name],null,GLib.SpawnFlags.DEFAULT,null);
 }
+const moving = (page,axis,sign) => page.slide?.axis===axis && page.slide.sign===sign;
+const settled = page => until(()=>!page.slide && page.body.can_target,'a page did not settle');
+const monthSettled = (a,open) => until(()=>a.reveal.child_revealed===open &&
+    !a.headingPage.slide && a.switcher.visible_child_name===(open?'month':'week') &&
+    (open?a.monthPage:a.weekPage).get_mapped(),'calendar header and grid did not settle');
+async function motionChecks() {
+    const settings=h.win.get_settings();
+    const original=settings.gtk_enable_animations;
+    settings.gtk_enable_animations=true;
+    const p=h.panel, a=p.agenda, page=p.page, right=h.right;
+    const height=a.top.get_height(), width=p.center.get_width();
+    const current=a.week.find(w=>w.key===T.localDateKey());
+    const before=read();
+    click(current.button);
+    ok(moving(page,'x',1) && a.top.path?.run===page.slide,'weekday enters from the right');
+    ok(page.slide.image.get_intrinsic_width()===page.get_width() && !page.body.can_target,
+        'outgoing full list is drawn but cannot receive clicks');
+    await until(()=>page.slide?.progress>0,'no page movement');
+    const progress=page.slide.progress;
+    click(a.all);
+    ok(moving(page,'x',-1) && Math.abs(page.slide.progress-(1-progress))<0.001,'reverse without jumping');
+    await settled(page);
+    ok(!a.top.path && !a.top.has_css_class('travelling') && !h.f.day,'selection settles with the page');
+    click(a.week[0].button);
+    click(a.week[6].button);
+    click(a.week[3].button);
+    ok(moving(page,'x',-1) && page.slide.to===a.week[3].key,'rapid clicks take the last direction');
+    await settled(page);
+    ok(h.f.day===a.week[3].key && a.week[3].button.has_css_class('picked') &&
+        p.title.label===imports.agenda.dateTitle(h.f.day) && p.center.get_width()===width,
+        'last date wins, with stable layout');
+    click(a.week[3].button);
+    ok(!page.slide,'repeated date click stays still');
+    click(a.all);
+    await settled(page);
+    click(p.navButtons.get('@week'));
+    ok(moving(page,'y',1) && p.links.path?.run===page.slide,'lower view enters from the bottom');
+    await settled(page);
+    click(p.navButtons.get('@all'));
+    ok(moving(page,'y',-1),'higher view enters from the top');
+    await wait(55);
+    click(p.navButtons.get('#研发'));
+    ok(moving(page,'y',1),'project follows its actual sidebar position');
+    click(current.button);
+    ok(moving(page,'x',1) && !p.links.path,'switching axes cancels old selection path');
+    await settled(page);
+    h.chooseView('@today');
+    await settled(page);
+    ok(!p.links.path && h.editor?.task===p.visible[0],'inspector is in sync after multiple turns');
+    h.select(p.visible[2]);
+    ok(moving(right.page,'y',1) && !page.slide && p.tasks.path?.run===right.page.slide,
+        'next row moves the inspector and its task highlight');
+    await settled(right.page);
+    ok(!p.tasks.path && p.itemRows.get(p.visible[2]).box.has_css_class('selected'),'task highlight settles');
+    h.select(p.visible[0]);
+    ok(moving(right.page,'y',-1),'previous row reverses the inspector');
+    await settled(right.page);
+    h.closeDetail();
+    ok(!right.reveal.reveal_child && right.page.frozen && !right.reveal.can_target,
+        'drawer retains outgoing pixels without a second editor');
+    await until(()=>!right.page.frozen && p.center.get_width()>width,'detail did not release space');
+    click(a.week[1].button);
+    await settled(page);
+    ok(!h.slot.visible,'date browsing respects a closed inspector');
+    click(a.all);
+    await settled(page);
+    h.select(p.visible[0]);
+    ok(right.reveal.reveal_child && right.reveal.transition_type===Gtk.RevealerTransitionType.SLIDE_LEFT,
+        'inspector opens from right');
+    await until(()=>right.reveal.child_revealed && p.center.get_width()===width,'drawer opening');
+    click(a.right);
+    ok(moving(a.weekPage,'x',1) && !page.slide,'week paging leaves list in place');
+    await settled(a.weekPage);
+    click(a.left);
+    await settled(a.weekPage);
+    click(a.calendar);
+    ok(moving(a.headingPage,'y',-1),'opening month slides title down');
+    await monthSettled(a,true);
+    click(a.right);
+    ok(moving(a.monthPage,'x',1) && moving(a.gridPage,'x',1),'month title and grid turn together');
+    await settled(a.gridPage);
+    click(a.calendar);
+    ok(moving(a.headingPage,'y',1),'closing month slides title up');
+    await monthSettled(a,false);
+    ok(a.top.get_height()===height && height<100,'week bar retains its height');
+    settings.gtk_enable_animations=false;
+    click(a.week[1].button);
+    h.chooseView('@all');
+    click(a.right);
+    ok(!page.slide && !a.weekPage.slide && !p.links.path && !a.top.path && !right.page.slide,
+        'reduced motion skips page transitions and moving pills');
+    h.closeDetail();
+    ok(!right.page.frozen && !right.reveal.child_revealed && !right.reveal.transition_duration,
+        'reduced motion closes instantly');
+    h.chooseView('@today');
+    h.select(p.visible[0]);
+    await idle();
+    const many=tmp+'/长清单.txt';
+    GLib.file_set_contents(many,Array.from({length:101},(_,i)=>'样例 '+i+'\n').join(''));
+    h.loadFile(many);
+    await until(()=>h.doc.tasks.length===101 && !h.loading,'large sample');
+    await idle();
+    settings.gtk_enable_animations=true;
+    h.chooseView('@all');
+    ok(p.fill && p.itemRows.size>0 && p.itemRows.size<100 && p.visible.length===101,
+        'first frame prepares only the visible rows');
+    h.chooseView('@done');
+    await settled(page);
+    ok(!p.fill && p.itemRows.size===0,'interruption cancels old offscreen rows');
+    h.chooseView('@all');
+    await settled(page);
+    await until(()=>!p.fill,'background rows');
+    ok(p.itemRows.size===100 && buttonNamed(p.tasks,'再显示 1 条'),'paging limit and load more preserved');
+    settings.gtk_enable_animations=false;
+    h.chooseView('@today');
+    h.loadFile(path);
+    await until(()=>h.doc.tasks.length===15 && !!h.editor && !h.loading,'restore original sample');
+    await idle();
+    settings.gtk_enable_animations=original;
+    ok(h.slot.visible && h.editor.task===p.visible[0] && read()===before,'navigation never writes to disk');
+}
 async function run() {
     h=new Desktop(app,root,path);
     h.win.present();
@@ -49,9 +175,87 @@ async function run() {
     await idle();
     const initial=read();
     ok(h.slot.visible && h.panel.sidebar.visible && h.panel.center.visible,'3 columns');
+    ok(h.bar.decoration_layout===':minimize,maximize,close','native window controls on the right');
+    ok(h.app.get_accels_for_action('win.fullscreen').includes('F11'),'fullscreen keyboard shortcut');
+    const theme=Gtk.IconTheme.get_for_display(h.win.get_display());
+    ok(['list','done','calendar','star','starred','note','sidebar'].every(name=>
+        theme.has_icon('desk-'+name+'-symbolic')),'bundled symbolic icons');
     ok(h.panel.visible.length===7,'today');
     ok(!h.editor.dirty && !h.editor.save.sensitive,'clean load');
+    await imports.glassTest.run(app,ok,until);
+    await idle();
+    await motionChecks();
     shot('today');
+    const a=h.panel.agenda, today=T.localDateKey();
+    const position=()=>JSON.stringify([h.panel.title.translate_coordinates(h.overlay,0,0),
+        h.panel.tasks.translate_coordinates(h.overlay,0,0), h.panel.scroll.vadjustment.value,
+        h.panel.scroll.vadjustment.page_size,h.panel.center.get_width(),h.win.get_default_size()]);
+    const current=a.week.find(item=>item.key===today);
+    ok(a.week.length===7 && T.dateFromKey(a.week[0].key).getDay()===1,'week starts Monday');
+    click(current.button);
+    ok(h.f.day===today && h.panel.visible.length===7 && !a.expanded,'selected weekday');
+    click(a.right);
+    ok(a.week.some(w=>w.key===T.dayKey(7)),'next week');
+    click(a.left);
+    await idle();
+    const beforeMonth=position();
+    click(a.calendar);await monthSettled(a,true);
+    ok(a.expanded && a.reveal.child_revealed,'month revealed');
+    ok(a.reveal.get_parent()===a.layer && !a.layer.get_measure_overlay(a.reveal) &&
+        beforeMonth===position(),'month floats over a stationary list');
+    ok(a.shield.get_mapped() && !a.body.can_focus && a.reveal.can_target,'covered tasks are shielded');
+    ok(a.layer instanceof imports.glass.Layer && a.layer.get_child()===a.body &&
+        a.layer.panel===a.reveal && a.reveal.get_child()===a.scroll,'glass directly covers the live list');
+    const dayCell=key=>a.monthGrid.cells.find(c=>c.key===key);
+    ok(dayCell(today).count.label==='7','month count');
+    const active=dayCell(today);
+    a.enter(active);await wait(300);
+    ok(!!a.preview && !a.preview.can_target,'hover without grabbing clicks');
+    shot('day-preview');
+    a.leave(active);
+    ok(!a.preview && !a.delay,'leave hides preview');
+    a.enter(active);a.leave(active);await wait(290);
+    ok(!a.preview,'quick mouse movement cancels preview');
+    click(a.right);
+    ok(a.month.label===imports.agenda.monthTitle(M.moveMonth(today,1)),'next month');
+    click(a.calendar);
+    ok(!a.expanded && a.week.some(w=>w.key===today && w.button.has_css_class('picked')),
+        'dismissing after month paging restores the original week');
+    click(a.calendar);
+    click(a.right);
+    click(a.left);
+    click(a.today);
+    await monthSettled(a,false);
+    ok(!a.expanded && !a.shield.visible && a.body.can_focus && !a.reveal.can_target &&
+        !a.reveal.child_revealed && h.f.day===today,'today returns to weekly list');
+    const centerWidth=h.panel.center.get_width();
+    a.choose(T.dayKey(90));await idle();
+    ok(!h.editor && h.slot.visible && h.panel.center.get_width()===centerWidth,'empty day keeps the calendar in place');
+    click(a.calendar);click(a.today);await idle();
+    click(a.calendar);
+    h.setFilters({...h.f,query:'核对'});
+    ok(dayCell(today).count.label==='1' && h.panel.visible.length===1,'filters update the calendar');
+    h.setFilters({...h.f,query:''});
+    click(dayCell(T.dayKey(1)).button);
+    ok(!a.expanded && !a.preview,'date click closes calendar and preview');
+    ok(h.panel.visible.length===2 && h.panel.visible.includes(h.doc.tasks[0]),'multi-day task on middle date');
+    a.choose(T.dayKey(2));
+    ok(h.panel.visible.length===2 && h.panel.visible.includes(h.doc.tasks[0]),'inclusive endpoint');
+    ok(!a.expanded && a.week.some(w=>w.key===h.f.day && w.button.has_css_class('picked')),'collapse keeps selection');
+    h.create();
+    ok(h.editor.date.entry.text===T.dayKey(2),'new task uses chosen date');
+    h.closeDetail();
+    click(a.all);await idle();
+    ok(!h.f.day && h.f.view==='@today' && h.panel.visible.length===7,'all returns to original view');
+    h.select(h.panel.visible[0]);await idle();
+    h.appearance.menu.popup();await wait(100);
+    ok(!h.appearance.menu.has_tooltip,'open appearance control does not cover the options');
+    click(h.appearance.options.get('dark').b);await wait(310);
+    ok(h.win.has_css_class('night') && h.appearance.manager.dark,'dark mode');
+    click(h.appearance.options.get('light').b);await wait(310);
+    ok(!h.win.has_css_class('night') && !h.appearance.manager.dark,'light mode');
+    click(h.appearance.options.get('system').b);
+    ok(h.appearance.manager.color_scheme===Adw.ColorScheme.DEFAULT && read()===initial,'system mode, no task edits');
     h.more.popup();
     await wait(120);
     click(buttonNamed(h.more.popover.get_child(),'关于与开源许可'));
@@ -109,15 +313,41 @@ async function run() {
     let e=h.editor;
     ok(e.project.text==='#研发','project retained');
     e.title.text='核对测试结果';
-    e.date.menu.popup();await wait(150);shot('calendar');
-    e.date.menu.popdown();
-    e.date.entry.text=T.dayKey(1);
+    const range=e.range;
+    e.date.menu.popup();await wait(150);
+    ok(!e.date.menu.has_tooltip,'open calendar control does not cover the range');
+    click(range.right);
+    if (h.win.get_settings().gtk_enable_animations)
+        ok(moving(range.monthPage,'x',1) && moving(range.gridPage,'x',1),'range picker months move together');
+    await settled(range.gridPage);
+    click(range.left);
+    await settled(range.gridPage);
+    ok(!e.date.entry.text && !e.due.entry.text,'browsing months does not edit the draft');
+    const keyButton=key=>range.grid.cells.find(c=>c.key===key).button;
+    click(keyButton(today));
+    ok(range.active==='end' && !e.date.entry.text,'first endpoint staged');
+    const last=T.dayKey(8);
+    if (last.slice(0,7)!==today.slice(0,7)) click(range.right);
+    click(keyButton(last));shot('calendar');
+    ok(range.start===today && range.end===last && range.apply.sensitive,'both endpoints in one calendar');
+    e.date.menu.popdown();await wait(140);
+    ok(!e.date.entry.text && !e.due.entry.text,'close without applying');
+    e.date.menu.popup();await wait(130);
+    range.select(T.dayKey(1));
+    range.select(today);
+    ok(!range.apply.sensitive,'reject reversed range in picker');
+    range.select(last);
+    click(range.apply);
+    ok(e.date.entry.text===T.dayKey(1) && e.due.entry.text===last,'apply a range to draft');
+    e.due.entry.text=today;
+    click(e.save);
+    ok(e.error.visible && read()===initial,'manual reversed range blocked');
+    e.due.entry.text=last;
     e.time.text='25:00';
     click(e.save);
     ok(e.error.visible && read()===initial,'invalid time');
     e.time.text='1430';
     e.priority.active_id='A';
-    e.due.entry.text=T.dayKey(4);
     e.note.buffer.text='测试备注\n第二行';
     e.addStep({done:false,text:'检查标定结果'},true);
     e.addStep({done:false,text:'整理报告'},true);
@@ -130,10 +360,10 @@ async function run() {
     const t=h.editor.task;
     const base=read();
     ok(t.text==='核对测试结果' && t.priority==='A' && t.projects[0]==='研发','title tag priority');
-    ok(t.plan.date===T.dayKey(1) && t.plan.time==='14:30' && t.dueDate===T.dayKey(4),'schedule');
+    ok(t.plan.date===T.dayKey(1) && t.plan.time==='14:30' && t.dueDate===last,'schedule');
     ok(t.note==='测试备注\n第二行' && t.checked===1 && t.steps.length===2 && t.links.length===2,'steps and links');
     click(h.editor.later);await idle();
-    ok(h.editor.task.plan.time==='15:00' && h.editor.task.dueDate===T.dayKey(4),'shift');
+    ok(h.editor.task.plan.time==='15:00' && h.editor.task.dueDate===last,'shift');
     const undo=h.toast;
     ok(undo.action.label==='撤销','undo available');
     click(undo.action);await idle();
@@ -144,12 +374,13 @@ async function run() {
     click(h.editor.monday);await idle();
     ok(!h.editor.task.plan.time && T.dateFromKey(h.editor.task.plan.date).getDay()===1,'Monday, no time');
     click(h.editor.clearPlan);click(h.editor.save);await idle();
-    ok(!h.editor.task.plan,'clear plan');
+    ok(!h.editor.task.plan && !h.editor.task.dueDate,'clear whole range');
     h.editor.stepRows[1].check.active=true;
     await idle();
     ok(h.editor.task.checked===2 && h.editor.stepLabel.label==='2 / 2','persist step progress');
     h.editor.linkRows[0].entry.text='/tmp/新位置/报告.txt';
     click(h.editor.save);await idle();
+    await until(()=>!h.editor.dirty && !h.busy,'link save did not finish');
     ok(read().includes('新位置') && !read().includes('资料 1.pdf'),'relinked');
     h.panel.itemRows.get(h.editor.task).check.active=true;await idle();
     ok(!h.panel.visible.some(v=>v.text==='核对测试结果'),'completed hidden');
@@ -209,18 +440,51 @@ async function run() {
     h.win.set_default_size(440,580);await wait(300);
     shot('narrow');
     ok(!h.slot.visible && !h.panel.sidebar.visible && h.panel.center.visible,'narrow');
-    h.select(h.panel.visible[1]);await wait(220);
+    h.panel.scroll.vadjustment.value=78;
+    await idle();
+    const scrolled=position();
+    ok(h.panel.scroll.vadjustment.value>0,'narrow list is scrolled');
+    click(a.calendar);await monthSettled(a,true);
+    ok(a.reveal.child_revealed && a.monthGrid.grid.get_width()<=h.panel.center.get_width(),'narrow calendar');
+    ok(scrolled===position() && h.bar.decoration_layout===':minimize,maximize,close','narrow list and controls stable');
+    click(a.calendar);await monthSettled(a,false);
+    ok(!a.shield.visible && scrolled===position(),'dismissal preserves the scroll offset');
+    h.win.set_default_size(384,416);await wait(230);
+    click(a.calendar);await monthSettled(a,true);
+    ok(a.reveal.get_height()<=a.layer.get_height() && a.monthGrid.grid.get_width()<=a.reveal.get_width(),
+        'compact month fits inside the task pane');
+    h.win.set_default_size(440,580);await wait(230);
+    click(a.all);await wait(330);
+    h.select(h.panel.visible[1]);
+    if (h.win.get_settings().gtk_enable_animations)
+        ok(moving(h.sections,'x',1),'narrow detail slides in over the list');
+    await settled(h.sections);
     shot('narrow-detail');
     ok(h.slot.visible && !h.panel.center.visible,'narrow editor');
     h.closeDetail();
-    click(h.navButton);await wait(170);
+    if (h.win.get_settings().gtk_enable_animations)
+        ok(moving(h.sections,'x',-1),'narrow detail slides back to list');
+    await settled(h.sections);
+    click(h.navButton);await settled(h.sections);
     ok(h.panel.sidebar.visible && !h.panel.center.visible,'narrow navigation');
     h.win.set_default_size(1160,800);
-    h.chooseView('@today');await wait(200);
+    await until(()=>h.panel.center.get_mapped() && h.panel.sidebar.get_width()===186,'wide layout restored');
+    h.chooseView('@today');
+    await settled(h.panel.page);
     Adw.StyleManager.get_default().color_scheme=Adw.ColorScheme.FORCE_DARK;
     await wait(450);
     shot('dark');
     h.editor.title.text='关闭确认';
+    const draft=h.editor;
+    h.chooseView('@done');
+    ok(h.confirming && h.f.view==='@today' && !h.panel.page.slide,'draft guard precedes sidebar motion');
+    h.confirming.response(Gtk.ResponseType.CANCEL);
+    click(a.week[0].button);
+    await settled(h.panel.page);
+    ok(h.editor===draft && draft.dirty,'day paging leaves unsaved editor intact');
+    click(a.calendar);await monthSettled(a,true);
+    click(a.calendar);await monthSettled(a,false);
+    ok(h.editor===draft && h.editor.dirty && h.editor.title.text==='关闭确认','calendar preserves editor draft');
     h.win.close();await wait(140);
     ok(!!h.confirming && h.win.visible,'keep draft if closing');
     h.confirming.response(Gtk.ResponseType.CANCEL);

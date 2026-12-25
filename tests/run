@@ -14,9 +14,15 @@ glib-compile-schemas --strict --dry-run widget/schemas
 for zone in Asia/Shanghai America/New_York Pacific/Auckland; do
     echo "$zone"
     TZ="$zone" gjs -I app -I widget tests/model.js
+    TZ="$zone" gjs -I app -I widget tests/calendar.js
 done
 gjs -I app -I widget tests/data.js
 python3 tests/race.py
+if [[ "$(id -u)" != 0 ]]; then
+    python3 tests/install.py
+else
+    echo 'SKIP 安装器只支持普通桌面账号'
+fi
 if [[ "${1:-}" == --gui ]]; then
     command -v xvfb-run >/dev/null || { echo '图形测试需要 xvfb-run' >&2; exit 1; }
     export NO_AT_BRIDGE=1 GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_USE_PORTAL=0

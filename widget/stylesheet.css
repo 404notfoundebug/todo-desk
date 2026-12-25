@@ -1,4 +1,5 @@
 /* Based on Todo Widget v6. GNOME Shell 42 port, 2026-12-15. GPL-3.0-only. */
+/* Modified 2026-12-25 for range highlighting and priority controls. */
 /* Modern Todo Widget GNOME Shell Stylesheet */
 
 /* Main widget container (desktop card) */
@@ -533,6 +534,12 @@
     border-radius: 7px;
 }
 .todo-control.todo-plan-date:hover { background-color: rgba(255,255,255,0.17); }
+.todo-control.todo-plan-date, .todo-control.todo-plan-due { padding: 6px 5px; }
+.todo-control.todo-plan-priority { padding: 6px 9px; border-radius: 8px; }
+.todo-control.todo-rank-option { padding: 5px 0; border-radius: 7px; }
+.todo-control.todo-no-priority { padding: 4px 7px; font-size: 11px; }
+.todo-control.todo-day.in-range { background-color: rgba(103,162,245,0.26); }
+.todo-widget-container.light .todo-control.todo-day.in-range { background-color: rgba(60,125,220,0.20); }
 .todo-control.todo-plan-clear { padding: 7px 9px; }
 .todo-control.todo-time-picker { background-color: transparent; padding: 7px; }
 .todo-control.todo-time-picker:hover { background-color: rgba(255,255,255,.15); }

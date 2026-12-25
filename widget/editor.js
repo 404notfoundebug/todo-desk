@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Todo Widget for GNOME 42. Shared task editor, 2026-12-16.
+// Modified 2026-12-25 for date ranges and priority selection.
 const {St, Clutter, Pango} = imports.gi;
 const Me = imports.misc.extensionUtils.getCurrentExtension();
-const {tr, localDateKey, dayKey, dateFromKey, normalizePlanTime, formatPlan} = Me.imports.todo;
+const {tr, localDateKey, dayKey, dateFromKey, normalizePlanTime, dueKey, serializeWidgetTask} = Me.imports.todo;
 const CENTER = Clutter.ActorAlign.CENTER;
 
 function labelButton(parent, text, cls, onClick, expand = false) {
@@ -41,14 +42,17 @@ var TaskEditor = class TaskEditor {
         this._cancel = onCancel;
         this._layout = onLayout;
         this.revision = 0;
+        this._task = task;
         this._date = task?.plan?.date || '';
+        this._due = task?.dueDate || '';
+        this._priority = task?.priority || '';
         this._panel = '';
         this.actor = new St.BoxLayout({
             style_class: 'todo-editor', vertical: true, x_expand: true,
         });
         this.entry = new St.Entry({
             style_class: task ? 'todo-edit-entry' : 'todo-add-entry',
-            text: task?.editableText || '',
+            text: task?.editorText || '',
             hint_text: tr('Add a task…  Shift+Enter for notes', '添加任务，Shift+回车写备注'),
             x_expand: true, can_focus: true, reactive: true,
         });
@@ -57,7 +61,10 @@ var TaskEditor = class TaskEditor {
         text.activatable = false;
         text.line_wrap = true;
         text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
-        text.connect('text-changed', () => { this.revision++; });
+        text.connect('text-changed', () => {
+            this.revision++;
+            this._error?.hide();
+        });
         this.entry.connect('button-press-event', () => {
             this.focusTitle();
             return Clutter.EVENT_PROPAGATE;
@@ -100,9 +107,18 @@ var TaskEditor = class TaskEditor {
         this._dateButton.set_child(dateLine);
         this._dateButton.connect('clicked', () => this._togglePanel('date'));
         fields.add_child(this._dateButton);
-
+        fields.add_child(new St.Icon({icon_name:'go-next-symbolic', icon_size:12,y_align:CENTER}));
+        this._dueButton = labelButton(fields,tr('Due date','截止日期'),'todo-plan-due',() => this._togglePanel('due'),true);
+        this._clear = iconButton(fields, 'edit-clear-symbolic',
+            tr('Clear dates and time','清除起止日期和时刻'), 'todo-plan-clear', () => {
+                this._due = '';
+                this.setPlan(null);
+                this.focusTitle();
+            });
+        const options = new St.BoxLayout({style_class:'todo-fields',x_expand:true});
+        this.actor.add_child(options);
         const timeBox = new St.BoxLayout({style_class: 'todo-time-box', y_align: CENTER});
-        fields.add_child(timeBox);
+        options.add_child(timeBox);
         this._timeButton = iconButton(timeBox, 'preferences-system-time-symbolic',
             tr('Pick time', '选择时刻'), 'todo-time-picker', () => this._togglePanel('time'));
         this._time = new St.Entry({
@@ -131,14 +147,11 @@ var TaskEditor = class TaskEditor {
             return Clutter.EVENT_PROPAGATE;
         });
         timeBox.add_child(this._time);
-        this._clear = iconButton(fields, 'edit-clear-symbolic',
-            tr('Clear plan', '清除计划日期和时刻'), 'todo-plan-clear', () => {
-                this.setPlan(null);
-                this.focusTitle();
-            });
+        this._rankButton = labelButton(options,tr('Priority','优先级'),'todo-plan-priority',
+            () => this._togglePanel('priority'),true);
         this._error = new St.Label({
             style_class: 'todo-time-error', visible: false, x_expand: true,
-            text: tr('Enter 00:00–23:59 or leave the time blank.', '时刻请填 00:00 至 23:59，也可以留空。'),
+            text: '',
         });
         this._error.clutter_text.line_wrap = true;
         this.actor.add_child(this._error);
@@ -161,21 +174,32 @@ var TaskEditor = class TaskEditor {
     _sync() {
         const today = new Date();
         this._today = localDateKey(today);
-        this._quick.forEach((btn, i) => highlight(btn, this._date === dayKey(i, today)));
-        const plan = this._date ? {date: this._date, time: ''} : null;
-        let caption = tr('Plan date', '计划日期');
-        if (plan) {
-            caption = formatPlan(plan, false, today).label;
-            if (this._date === localDateKey(today) || this._date === dayKey(1, today))
-                caption += '  ' + this._date.slice(5).replace('-', '/');
-        }
-        this._dateLabel.text = caption;
-        this._dateButton.accessible_name = tr('Plan date ', '计划日期 ') + (this._date || tr('Unset', '未设置'));
-        this._clear.reactive = this._clear.can_focus = !!plan;
-        this._clear.opacity = plan ? 255 : 80;
+        const end = dueKey(this._due,today);
+        const active = this._panel === 'due' ? end : this._date;
+        this._quick.forEach((btn,i) => highlight(btn,active === dayKey(i,today)));
+        const compact = key => key.slice(key.slice(0,4) === this._today.slice(0,4) ? 5 : 2).replace(/-/g,'/');
+        this._dateLabel.text = this._date ? tr('Start ','开始 ') + compact(this._date) : tr('Start date','开始日期');
+        this._dueButton.label = end ? tr('Due ','截止 ') + compact(end) :
+            this._due ? tr('Check due','检查截止日') : tr('Due date','截止日期');
+        this._dateButton.accessible_name = tr('Start date ', '开始日期 ') + (this._date || tr('Unset', '未设置'));
+        this._dueButton.accessible_name = tr('Due date ', '截止日期 ') + (this._due || tr('Unset','未设置'));
+        const priority = this._priority === 'A' ? tr('A · Important','A · 重要') :
+            this._priority || tr('None','无');
+        this._rankButton.label = tr('Priority   ','优先级   ') + priority + '   ▾';
+        this._rankButton.accessible_name = this._rankButton.label;
+        this._clear.reactive = this._clear.can_focus = !!(this._date || this._due);
+        this._clear.opacity = this._clear.reactive ? 255 : 80;
         this._arrow.icon_name = this._panel === 'date' ? 'pan-up-symbolic' : 'pan-down-symbolic';
         highlight(this._dateButton, this._panel === 'date');
         highlight(this._timeButton, this._panel === 'time');
+        highlight(this._dueButton, this._panel === 'due');
+        highlight(this._rankButton, this._panel === 'priority');
+    }
+
+    reset() {
+        this.entry.set_text('');
+        this._due = this._priority = '';
+        this.setPlan(null);
     }
 
     refreshDay() {
@@ -195,7 +219,12 @@ var TaskEditor = class TaskEditor {
 
     _selectDay(key) {
         this.revision++;
-        this._date = key;
+        this._error.hide();
+        if (this._panel === 'due') this._due = key;
+        else {
+            this._date = key;
+            if (!key) this._time.set_text('');
+        }
         this.closePanel();
         this._sync();
         this.focusTitle();
@@ -244,12 +273,21 @@ var TaskEditor = class TaskEditor {
         if (time === null) {
             this.closePanel();
             this._time.add_style_class_name('invalid');
+            this._error.text = tr('Enter 00:00–23:59 or leave blank.', '时刻请填 00:00 至 23:59，也可以留空。');
             this._error.show();
             this.focusTime();
             return;
         }
         const plan = this._date ? {date: this._date, time} : null;
-        this._submit(text, plan);
+        try {
+            const serialized = serializeWidgetTask(this._task,text,plan,this._due,this._priority,this.asCopy);
+            this._submit(serialized);
+        } catch (err) {
+            this.closePanel();
+            this._error.text = err.message;
+            this._error.show();
+            this._layout();
+        }
     }
 
     closePanel() {
@@ -270,9 +308,12 @@ var TaskEditor = class TaskEditor {
         }
         this._panel = panel;
         this._picker.show();
-        if (panel === 'date') {
-            const date = dateFromKey(this._date) || new Date();
+        if (panel === 'date' || panel === 'due') {
+            const date = dateFromKey(panel === 'due' ? dueKey(this._due) : this._date) ||
+                dateFromKey(this._date || dueKey(this._due)) || new Date();
             this._drawMonth(date.getFullYear(), date.getMonth());
+        } else if (panel === 'priority') {
+            this._drawPriority();
         } else {
             this._drawTime();
         }
@@ -288,6 +329,8 @@ var TaskEditor = class TaskEditor {
 
     _drawMonth(year, month) {
         this._picker.destroy_all_children();
+        const end = dueKey(this._due);
+        const editingDue = this._panel === 'due';
         const first = new Date(year, month, 1, 12);
         year = first.getFullYear();
         month = first.getMonth();
@@ -296,12 +339,14 @@ var TaskEditor = class TaskEditor {
             'todo-month-prev', () => this._drawMonth(year, month - 1));
         prev.reactive = prev.can_focus = !(year === 1000 && month === 0);
         nav.add_child(new St.Label({
-            text: tr(localDateKey(first).slice(0, 7), year + '年' + (month + 1) + '月'),
+            text: (editingDue ? tr('Due ','截止  ') : tr('Start ','开始  ')) +
+                tr(localDateKey(first).slice(0, 7), year + '年' + (month + 1) + '月'),
             style_class: 'todo-month', x_expand: true, x_align: CENTER, y_align: CENTER,
         }));
         const next = iconButton(nav, 'go-next-symbolic', tr('Next month', '下个月'),
             'todo-month-next', () => this._drawMonth(year, month + 1));
         next.reactive = next.can_focus = !(year === 9999 && month === 11);
+        labelButton(nav, tr('Clear','清空'), 'todo-no-time', () => this._selectDay(''));
 
         const header = this._row();
         for (const name of tr('Mo Tu We Th Fr Sa Su', '一 二 三 四 五 六 日').split(' ')) {
@@ -330,9 +375,38 @@ var TaskEditor = class TaskEditor {
             btn.accessible_name = date;
             if (date === today)
                 btn.add_style_class_name('current');
-            highlight(btn, this._date === date);
+            if (this._date && end && this._date < date && date < end)
+                btn.add_style_class_name('in-range');
+            highlight(btn, this._date === date || end === date);
         }
         this._layout();
+    }
+
+    _drawPriority() {
+        this._picker.destroy_all_children();
+        const select = value => {
+            this.revision++;
+            this._priority = value;
+            this.closePanel();
+            this.focusTitle();
+        };
+        const head = this._row();
+        head.add_child(new St.Label({text:tr('Priority · A is important','优先级 · A 为重要'),
+            style_class:'todo-picker-title',x_expand:true,y_align:CENTER}));
+        const none = labelButton(head,tr('None','无优先级'),'todo-no-priority',() => select(''));
+        highlight(none,!this._priority);
+        let line;
+        for (let i = 0; i < 28; i++) {
+            if (i % 7 === 0) line = this._row();
+            if (i >= 26) {
+                line.add_child(new St.Widget({style_class:'todo-day-cell',x_expand:true}));
+                continue;
+            }
+            const value = String.fromCharCode(65+i);
+            const b = labelButton(line,value,'todo-day-cell todo-rank-option',() => select(value),true);
+            b.accessible_name = tr('Priority ','优先级 ') + value;
+            highlight(b,this._priority === value);
+        }
     }
 
     _drawTime() {

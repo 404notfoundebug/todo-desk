@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Based on Hamza-Djellal/todo-widget 00184c1, version 6.
 // Modified 2026-12-16 for GNOME Shell 42, local plans and Chinese locales.
+// Modified 2026-12-25 for shared date ranges and widget priority editing.
 // Pure todo.txt parsing and formatting, shared with the preferences window.
 const {GLib} = imports.gi;
 const chinese = GLib.get_language_names()[0].startsWith('zh');
@@ -386,6 +387,78 @@ function editPlannedTask(task, raw, plan) {
     return serializePlannedTask(raw, plan);
 }
 
+// Replace a parsed badge in the title without reserializing a brace note,
+// escaped newline or indented body. Do not change a similar token in notes.
+function replaceBadge(raw, token, replacement, last = false) {
+    const positions = [];
+    let depth = 0;
+    for (let i = 0; i < raw.length; i++) {
+        if (raw[i] === '\\') {
+            if (!depth && raw[i+1] === 'n') break;
+            i++;
+        } else if (raw[i] === '{') depth++;
+        else if (raw[i] === '}') depth = Math.max(0,depth-1);
+        else if (!depth && raw[i] === '\n') break;
+        else if (!depth && (i === 0 || /\s/.test(raw[i-1])) &&
+            raw.slice(i,i+token.length).toLowerCase() === token.toLowerCase() &&
+            (i+token.length === raw.length || /\s/.test(raw[i+token.length]) ||
+                raw.startsWith('\\n',i+token.length))) positions.push(i);
+    }
+    if (positions.length === 0)
+        throw new Error(tr('Check the title fields in the app.', '请在应用中检查标题中的优先级和日期。'));
+    const pos = last ? positions[positions.length-1] : positions[0];
+    const tail = raw.slice(pos+token.length);
+    if (!replacement && pos === 0) return tail.trimStart();
+    return raw.slice(0,pos - (replacement ? 0 : 1)) + replacement + tail;
+}
+
+function parseEditorTask(text) {
+    const tasks = parseTodoTasks(splitTodoBlocks(text.split('\n')));
+    if (tasks.length !== 1)
+        throw new Error(tr('Enter one task at a time.', '请一次填写一条任务。'));
+    return tasks[0];
+}
+
+// Explicit controls override a pasted todo.txt title. When only controls
+// change, edit the original tokens in place, including the completion mark.
+function serializeWidgetTask(task, text, plan, due, priority, asCopy = false) {
+    if (!/^[A-Z]?$/.test(priority) || (due && due !== task?.dueDate && !dueKey(due)))
+        throw new Error(tr('Check the dates and priority.', '请检查日期和优先级。'));
+    const unchanged = text === task?.editorText;
+    let raw = unchanged ? task.rawLine : serializeTaskText(text);
+    if (!raw) return '';
+    const original = unchanged ? task : parseEditorTask(raw);
+    if (!unchanged) {
+        if (!priority && !task?.priority) priority = original.priority || '';
+        if (!due && !task?.dueDate) due = original.dueDate || '';
+        if (!plan && !task?.plan) plan = original.plan;
+    }
+    const changedDate = (plan?.date || '') !== (task?.plan?.date || '') || due !== (task?.dueDate || '');
+    if (changedDate && plan && dueKey(due) && plan.date > dueKey(due))
+        throw new Error(tr('Due date precedes the start.', '截止日期不能早于开始日期。'));
+    raw = editPlannedTask(original,original.editableText,plan);
+    if (due !== (original.dueDate || '')) {
+        const token = due ? 'due:'+due : '';
+        raw = original.dueDate ? replaceBadge(raw,'due:'+original.dueDate,token) :
+            appendTaskToken(raw,token);
+    }
+    if (priority !== (original.priority || '')) {
+        const token = priority ? '('+priority+')' : '';
+        if (original.priority)
+            raw = replaceBadge(raw,'('+original.priority+')',token,original.trailingPriority);
+        else
+            raw = raw.startsWith('x ') ? 'x ' + token + ' ' + raw.slice(2) : token + ' ' + raw;
+    }
+    if (asCopy) raw = raw.replace(/^x\s+/,'');
+    else if (task?.isCompleted && !raw.startsWith('x ')) raw = 'x ' + raw;
+    const saved = parseEditorTask(raw);
+    if ((saved.priority || '') !== priority || (saved.dueDate || '') !== due ||
+        (saved.plan ? planToken(saved.plan) : '') !== (plan ? planToken(plan) : '') ||
+        saved.notes !== original.notes || saved.isCompleted !== (!asCopy && !!(task?.isCompleted || original.isCompleted)))
+        throw new Error(tr('Conflicting fields in the title.', '标题中的控制字段有冲突，请检查优先级或日期。'));
+    return raw;
+}
+
 function inProject(task, project) {
     return project === '__all__' || (project === '__inbox__'
         ? task.projects.length === 0 : task.projects.includes(project));
@@ -395,6 +468,58 @@ function tasksForView(tasks, project) {
     if (project === '__completed__')
         return tasks.filter(task => task.isCompleted);
     return tasks.filter(task => !task.isCompleted && inProject(task, project));
+}
+
+function dueKey(token, now = new Date()) {
+    if (!token) return '';
+    if (/^today$/i.test(token)) return localDateKey(now);
+    if (/^tomorrow$/i.test(token)) return dayKey(1, now);
+    const iso = /^(\d{4})[-/](\d\d?)[-/](\d\d?)$/.exec(token);
+    const old = /^(\d\d?)[-/](\d\d?)[-/](\d{4})$/.exec(token);
+    if (!iso && !old) return '';
+    let [y, m, d] = iso ? [+iso[1], +iso[2], +iso[3]] : [+old[3], +old[2], +old[1]];
+    if (old && m > 12 && d <= 12) [m, d] = [d, m];
+    const key = [y, String(m).padStart(2,'0'), String(d).padStart(2,'0')].join('-');
+    return dateFromKey(key) ? key : '';
+}
+
+// Keep the civil date separate from the start clock. A lone endpoint is
+// one day, never an open-ended range. Do not silently swap legacy dates.
+function scheduleSpan(task, now = new Date()) {
+    const a = task.plan?.date || '';
+    const b = dueKey(task.dueDate, now);
+    return {start:a || b, end:b || a, reversed:!!(a && b && a > b)};
+}
+
+function onDate(span, key) {
+    if (!key || !span.start) return false;
+    return span.reversed ? key === span.start || key === span.end :
+        span.start <= key && key <= span.end;
+}
+
+function shortRange(start, end, now = new Date()) {
+    const sameYear = start.slice(0,4) === end.slice(0,4);
+    const key = date => (sameYear && +date.slice(0,4) === now.getFullYear()
+        ? date.slice(5) : date).replace(/-/g,'/');
+    return key(start) + ' – ' + key(end);
+}
+
+function formatSchedule(task, now = new Date()) {
+    const due = dueKey(task.dueDate,now);
+    if (!due || !task.plan) {
+        if (task.plan) return formatPlan(task.plan, task.isCompleted, now);
+        const today = localDateKey(now);
+        const state = task.isCompleted ? 'completed' : !due ? 'future' :
+            due === today ? 'today' : due < today ? 'past' : 'future';
+        return {label:tr('Due ', '截止 ') + (due ? formatPlan({date:due},true,now).label : task.dueDate), state};
+    }
+    const day = localDateKey(now);
+    const start = task.plan.date;
+    const range = shortRange(start,due,now);
+    const clock = task.plan.time ? '  ·  ' + task.plan.time : '';
+    const state = task.isCompleted ? 'completed' : (due < day || due < start) ? 'past' :
+        start <= day ? 'today' : 'future';
+    return {label:(start > due ? '⚠ ' : '') + range + clock, state};
 }
 
 function formatDueDateBadge(dueToken, isCompleted) {
@@ -610,18 +735,15 @@ function parseTodoTasks(blocks, stripProjectTags = true, stripBadges = true) {
                 projects.push(proj);
             }
         }
-        let displaySource = sourceForMeta;
-        if (stripBadges) {
-            if (activePriorityMatch && activePriorityMatch.index !== undefined) {
-                const token = `(${activePriorityMatch[1]})`;
-                const idx = activePriorityMatch.index;
-                const tokenOffset = activePriorityMatch[0].indexOf(token);
-                const removeStart = idx + tokenOffset;
-                displaySource =
-                    displaySource.slice(0, removeStart) + displaySource.slice(removeStart + token.length);
-            }
-            displaySource = displaySource.replace(/(^|\s)due:[^\s]+(?=\s|$)/i, '$1');
+        let editorTitle = sourceForMeta;
+        if (activePriorityMatch) {
+            const pos = activePriorityMatch.index + activePriorityMatch[0].indexOf('(');
+            editorTitle = editorTitle.slice(0,pos) + editorTitle.slice(pos+3);
         }
+        editorTitle = editorTitle.replace(/(^|\s)due:[^\s]+(?=\s|$)/i, '$1').trim();
+        let displaySource = stripBadges ? editorTitle : sourceForMeta;
+        if (!stripBadges && plan && dueKey(dueDate))
+            displaySource = sourceForMeta.replace(/(^|\s)due:[^\s]+(?=\s|$)/i,'$1');
         if (stripProjectTags) {
             displaySource = displaySource.replace(/(^|\s)(?<![\\/])[#+]([\p{L}\p{M}\p{N}_-]+)/gu, '$1');
         }
@@ -653,6 +775,8 @@ function parseTodoTasks(blocks, stripProjectTags = true, stripBadges = true) {
             originalIndex: block.taskIndex,
             rawLine: trimmed,
             editableText,
+            editorText: editorTitle ? editorTitle + (notesText ? '\n' + notesText : '') : editableText,
+            trailingPriority: !!trailingMatch,
             isCompleted,
             text: mainText,
             notes: notesText,

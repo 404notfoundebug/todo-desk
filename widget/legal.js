@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Updated 2026-12-25 for Todo Desk 1.3.1 and widget 4.
 // GTK 4 only. Loaded by the app and extension preferences, never by Shell.
 const {Gtk, GLib, Gdk, Pango} = imports.gi;
 const project = 'https://github.com/404notfoundebug/todo-desk';
@@ -51,8 +52,8 @@ function overview(tr, iconFile) {
         body.append(w);
     };
     line(tr('Todo Desk', 'Todo Desk · 待办清单'), 'title-1', true);
-    line(tr('App 1.0  ·  Widget 3  ·  GNOME 42', '应用 1.0  ·  小窗第 3 版  ·  GNOME 42'),
-        'dim-label', true);
+    line(iconFile ? tr('App 1.3.1  ·  GNOME 42', '应用 1.3.1  ·  GNOME 42') :
+        tr('Widget 4  ·  GNOME 42', '小窗第 4 版  ·  GNOME 42'), 'dim-label', true);
     const link = new Gtk.LinkButton({uri: project, label: 'github.com/404notfoundebug/todo-desk',
         halign: Gtk.Align.CENTER});
     body.append(link);
@@ -72,6 +73,10 @@ function show(parent, dir, tr, iconFile = null) {
         title: tr('About and licenses', '关于与开源许可'), default_width: 620, default_height: 570});
     const bar = new Gtk.HeaderBar();
     const stack = new Gtk.Stack({vexpand: true, hexpand: true});
+    if (iconFile) {
+        stack.transition_type = Gtk.StackTransitionType.SLIDE_LEFT_RIGHT;
+        stack.transition_duration = imports.motion.STRIP_MS;
+    }
     const credits = tr('Credits', '上游声明');
     stack.add_titled(overview(tr, iconFile), 'overview', tr('About', '概览'));
     stack.add_titled(document(readDocument(dir, notices, tr), credits), 'credits', credits);

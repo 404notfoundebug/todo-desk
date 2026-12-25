@@ -79,6 +79,9 @@ function popup(child, hint, names = 'flat') {
     const pop = new Gtk.Popover({autohide: true, has_arrow: false});
     const b = named(style(new Gtk.MenuButton({popover: pop, valign: center}), names), hint);
     b.set_child(typeof child === 'string' ? pic(child) : child);
+    // A stationary pointer after a click must not obscure the open menu.
+    pop.connect('show', () => { b.has_tooltip = false; });
+    pop.connect('closed', () => { b.has_tooltip = !!b.tooltip_text; });
     return b;
 }
 function input(placeholder, value = '', size = 2, expand = true) {
@@ -120,7 +123,7 @@ function dateField(name, value, changed, chosen = null, placeholder = '年-月-�
     const entry = named(input(placeholder, value, 9), name + '，如 2026-12-18');
     group.hexpand = true;
     entry.connect('changed', changed);
-    const menu = popup('x-office-calendar-symbolic', '选择' + name, '');
+    const menu = popup('desk-calendar-symbolic', '选择' + name, '');
     const content = pad(column(7), 5);
     const calendar = new Gtk.Calendar();
     const apply = val => {

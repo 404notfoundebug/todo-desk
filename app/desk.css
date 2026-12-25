@@ -1,97 +1,246 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-@define-color desk_main #3867df;
-@define-color desk_text mix(@desk_main,@window_fg_color,0.22);
-@define-color desk_dim alpha(@window_fg_color,0.63);
-@define-color desk_rule alpha(@window_fg_color,0.11);
-@define-color desk_side mix(@window_bg_color,@desk_main,0.037);
-@define-color desk_detail mix(@view_bg_color,@window_bg_color,0.48);
-@define-color desk_gold mix(#de920b,@window_fg_color,0.15);
-@define-color desk_teal mix(#079c81,@window_fg_color,0.19);
-@define-color desk_red mix(#dc3849,@window_fg_color,0.1);
-@define-color desk_orange mix(#d66c17,@window_fg_color,0.15);
-@define-color desk_purple mix(#8860d0,@window_fg_color,0.18);
-@define-color desk_accent_bg alpha(@desk_main,0.115);
-@define-color accent_bg_color @desk_main;
+/* Rounded surfaces, one shared blue selection in both color schemes. */
+@define-color desk_blue #1465e2;
+@define-color desk_ink #19263b;
+@define-color desk_text #075ccc;
+@define-color desk_light #6aaaff;
+@define-color desk_dim mix(#728db2,@window_fg_color,0.32);
+@define-color desk_rule alpha(#547eb3,0.18);
+@define-color desk_faint alpha(@desk_blue,0.065);
+@define-color desk_selection alpha(@desk_blue,0.10);
+@define-color desk_selection_night alpha(@desk_light,0.14);
+@define-color accent_bg_color @desk_blue;
+@define-color accent_fg_color white;
 @define-color accent_color @desk_text;
 
+window.desk-shell { background: white; color: @desk_ink; border-radius: 17px; }
+window.desk-shell.maximized, .maximized .desk-header,
+window.desk-shell.fullscreen, .fullscreen .desk-header { border-radius: 0; }
+.desk-shell button, .desk-shell entry, .desk-shell menubutton > button { border-radius: 10px; }
+.desk-shell button { box-shadow: none; }
+.desk-shell popover > contents { border-radius: 16px; }
+.desk-shell separator { background-color: @desk_rule; }
+.desk-shell check { border-radius: 6px; }
+.desk-shell check:checked { background: @desk_blue; color: white; }
+.desk-shell checkbutton:hover check:not(:checked) { box-shadow: inset 0 0 0 1.5px @desk_blue; }
 .desk-header {
-    background: @view_bg_color;
-    border-bottom: 1px solid @desk_rule;
-    box-shadow: none;
-    min-height: 53px;
+    background: white; color: @desk_ink;
+    border: none; border-bottom: 1px solid @desk_rule;
+    border-radius: 16px 16px 0 0; box-shadow: none;
+    min-height: 54px; padding: 0 7px 0 14px;
 }
-.desk-header entry { border-radius: 9px; background: alpha(@window_fg_color,0.055); box-shadow: none; }
-.header-title { font-size: 15px; font-weight: 700; }
-button.primary { border-radius: 9px; padding: 6px 15px; font-weight: 600; }
-button.primary.suggested-action { background: @desk_main; color: white; }
-button.primary.suggested-action:hover { background: shade(@desk_main,1.09); }
-button.primary.suggested-action:active { background: shade(@desk_main,0.90); }
-button.primary.suggested-action:disabled { background: alpha(@window_fg_color,0.09); color: alpha(@window_fg_color,0.45); }
+.desk-header entry {
+    min-height: 32px; padding: 0 10px; border-radius: 18px;
+    background: @desk_faint; box-shadow: none;
+}
+.desk-header entry:focus-within { box-shadow: inset 0 0 0 1.5px @desk_blue; }
+.header-title { font-size: 15px; font-weight: 750; }
+.desk-header .flat > button, .desk-header button.flat { border-radius: 99px; padding: 4px 6px; min-width: 22px; }
+.desk-header windowcontrols { margin: 0 0 0 5px; padding: 0 0 0 6px; border-left: 1px solid @desk_rule; }
+.desk-header windowcontrols button {
+    min-width: 35px; min-height: 32px; padding: 0; margin: 0;
+    color: inherit; background: none; border-radius: 99px;
+}
+.desk-header windowcontrols button > image {
+    -gtk-icon-size: 16px; background: none; box-shadow: none; color: inherit;
+    min-width: 16px; min-height: 16px; padding: 0;
+}
+.desk-header windowcontrols button:hover { background: @desk_selection; color: @desk_text; }
+.desk-header windowcontrols button.close:hover { background: @desk_blue; color: white; }
+.desk-header windowcontrols button:active { background: alpha(@window_fg_color,0.15); }
+.desk-header.compact-header { padding: 0 3px; min-height: 46px; }
+.compact-header windowcontrols { margin: 0; padding: 0; border-left: 0; }
+.compact-header windowcontrols button { min-width: 28px; }
+.compact-header button.flat, .compact-header .flat > button, .compact-header button.primary { min-width: 23px; padding: 3px; }
+.compact-header entry { padding: 0 6px; }
+button.appearance-option { min-width: 125px; }
+button.appearance-option.chosen { background: @desk_selection; color: @desk_text; }
+button.primary { border-radius: 16px; padding: 5px 14px; font-weight: 650; }
+button.primary.suggested-action { background: @desk_blue; color: white; }
+button.primary.suggested-action:hover { background: shade(@desk_blue,1.09); }
+button.primary.suggested-action:active { background: shade(@desk_blue,0.87); }
+button.primary.suggested-action:disabled { background: @desk_faint; color: alpha(@window_fg_color,0.42); }
 button.small-button, menubutton.small-button > button { padding: 3px 6px; min-height: 22px; min-width: 20px; }
 button.tiny, menubutton.tiny > button { padding: 3px; min-height: 20px; min-width: 20px; }
-.brand { color: @desk_text; }
-.teal { color: @desk_teal; }
-.sun { color: @desk_gold; }
-.violet { color: @desk_purple; }
-.berry { color: mix(#ce558f,@window_fg_color,0.14); }
-.danger { color: @desk_red; }
-.late-plan { color: @desk_orange; }
+.brand, .star { color: @desk_text; }
 .quiet, .checked { color: @desk_dim; }
-.soft { color: alpha(@window_fg_color,0.30); }
+.danger, .late-plan { color: @desk_ink; font-weight: 750; }
+.soft { color: alpha(@window_fg_color,0.38); }
 .small, .subtitle { font-size: 0.88em; }
-.side { background-color: @desk_side; }
-.side-heading { font-size: 0.9em; color: @desk_dim; font-weight: 600; }
-button.nav { padding: 8px 11px; min-height: 22px; border-radius: 9px; }
+.nav-count, .count, .week-number, .day-number, .day-count, .task-meta,
+.schedule-section entry, .month-title { font-feature-settings: "tnum"; }
+
+/* Sidebar */
+.side { background: #f0f6ff; }
+.side-heading { font-size: 0.86em; color: @desk_dim; font-weight: 700; }
+.section-stripes { color: alpha(@desk_blue,0.36); }
+button.nav { padding: 8px 11px; min-height: 22px; border-radius: 12px; }
 .nav-name { font-weight: 500; }
-.nav-count { font-size: 0.9em; color: @desk_dim; }
-button.current { background-color: @desk_accent_bg; }
-button.current label, button.current image { color: @desk_text; font-weight: 700; }
-button.current:hover { background-color: alpha(@desk_main,0.16); }
-.file-title { font-size: 0.94em; font-weight: 600; }
-.center { background-color: @view_bg_color; color: @view_fg_color; }
-.view-title { font-size: 1.58em; font-weight: 800; }
-.count { font-size: 0.88em; border-radius: 10px; background: alpha(@window_fg_color,0.06); color: @desk_dim; padding: 2px 8px; }
-.filter-button > button { padding: 5px 8px; color: alpha(@window_fg_color,0.78); }
-menubutton.applied > button { color: @desk_text; background: @desk_accent_bg; }
-.group-heading { color: @desk_dim; font-size: 0.9em; font-weight: 600; }
-.task-row { border-radius: 10px; padding: 2px 6px 2px 10px; min-height: 48px; }
-.task-row:hover { background-color: alpha(@window_fg_color,0.04); }
-.task-row.selected { background-color: @desk_accent_bg; }
-.task-row.drop-top { box-shadow: inset 0 2px @desk_main; }
-.task-row.drop-bottom { box-shadow: inset 0 -2px @desk_main; }
+.nav-count { font-size: 0.9em; color: @desk_dim; font-weight: 550; }
+button.nav:hover { background: @desk_selection; }
+button.nav.current { background: @desk_blue; color: white; }
+button.nav.current label, button.nav.current image { color: white; font-weight: 700; }
+button.nav.current:hover { background: shade(@desk_blue,0.93); }
+.file-title { font-size: 0.94em; font-weight: 650; }
+
+/* The list is composited by Glass.Layer. The calendar has only a
+ * translucent wash and a fine edge, anchored to its current opening. */
+.center, .list-content { background: white; color: @desk_ink; }
+.agenda { border-radius: 19px; padding: 4px; background: #edf4ff; }
+.agenda.open { border-radius: 19px 19px 0 0; }
+.week-bar button, .day-cell, .jump-today, .endpoint {
+    min-width: 0; min-height: 0; padding: 4px 2px; border-radius: 13px; font-weight: 550;
+}
+.week-bar button.segment { padding: 11px 12px; font-size: 0.94em; }
+.week-bar button.week-nav { padding: 6px 3px; color: @desk_dim; -gtk-icon-size: 13px; }
+.week-bar button:hover, .day-cell:hover, .endpoint:hover { background: @desk_selection; }
+.week-bar .weekday, .day-name { font-size: 0.83em; font-weight: 500; color: @desk_dim; }
+.week-bar .week-number { font-weight: 700; font-size: 1.07em; }
+.week-bar .week-number.month-boundary { font-size: 0.91em; }
+.month-title { font-weight: 720; font-size: 1.1em; }
+button.jump-today { background: @desk_faint; font-size: 0.88em; padding: 5px 10px; color: @desk_text; }
+button.jump-today:hover, .range-trigger > button:hover, .range-trigger > button:checked { background: alpha(@desk_blue,0.16); }
+.calendar-float {
+    border-radius: 0 0 19px 19px;
+    background: linear-gradient(to bottom,alpha(#eff7ff,0.21),alpha(#dcecff,0.27));
+    transition: box-shadow 160ms ease-out;
+}
+.calendar-float.shown {
+    box-shadow: inset 0 1px alpha(white,0.65), inset 0 0 0 1px alpha(#567ea9,0.17),
+                0 6px 15px alpha(#1f4279,0.14);
+}
+.calendar-shield, .month-scroll, .month-scroll > viewport { background: transparent; }
+.day-name { padding-bottom: 5px; font-weight: 600; }
+.day-name.weekend { color: @desk_dim; }
+.month-grid .day-cell { padding: 10px 0; border-radius: 11px; }
+.day-cell.outside { opacity: 0.50; }
+.day-number { font-weight: 600; }
+.day-count {
+    min-width: 15px; padding: 1px 2px; border-radius: 10px; font-size: 0.78em;
+    font-weight: 500; color: alpha(@window_fg_color,0.49);
+}
+.has-items .day-count { background: alpha(@desk_blue,0.12); color: @desk_text; font-weight: 750; }
+.day-cell:hover { background: alpha(@desk_blue,0.10); box-shadow: inset 0 0 0 1px alpha(@desk_blue,0.50); }
+.current-day .week-number, .current-day .weekday, .current-day .day-number { color: @desk_text; font-weight: 750; }
+button.current-day { background: alpha(white,0.78); box-shadow: inset 0 0 0 1.5px alpha(@desk_blue,0.55); }
+button.segment.picked, button.weekday-button.picked, button.day-cell.picked, button.endpoint.picked,
+.week-bar .calendar-toggle.expanded { opacity: 1; background: @desk_blue; color: white; box-shadow: none; }
+.week-bar button.picked:hover, .day-cell.picked:hover, .week-bar .calendar-toggle.expanded:hover { background: shade(@desk_blue,0.93); }
+button.picked .week-number, button.picked .weekday, button.picked .day-number, button.picked .day-count { color: white; }
+button.picked .day-count { background: alpha(white,0.20); }
+.agenda.open button.segment.picked { background: none; color: @desk_text; }
+.agenda.open button.segment.picked:hover { background: @desk_selection; }
+.compact .week-bar { font-size: 0.92em; }
+.compact .week-bar button.segment { padding: 9px 6px; }
+.compact .week-bar button.week-nav { padding: 3px 0; }
+.compact .month-grid .day-cell { padding: 3px 0; }
+.short .month-grid .day-cell { padding: 6px 0; }
+.short.compact .day-number { font-size: 0.92em; }
+.compact .month-grid .day-count { font-size: 0.73em; }
+.preview-dot { font-size: 0.75em; }
+.day-preview {
+    border-radius: 16px; padding: 14px 16px; background: white;
+    box-shadow: inset 0 0 0 1px @desk_rule, 0 5px 18px alpha(#1f4279,0.18);
+}
+.endpoints { border-radius: 12px; padding: 3px; background: @desk_faint; }
+.endpoints .endpoint { border-radius: 10px; padding: 7px 4px; }
+.range-grid .day-cell { border-radius: 10px; min-height: 23px; }
+.range-grid .day-cell.in-range { background: @desk_selection; color: @desk_text; border-radius: 6px; }
+.range-trigger > button { color: @desk_text; background: @desk_selection; padding: 6px; min-width: 22px; }
+
+/* Task list */
+.view-title { font-size: 1.52em; font-weight: 800; }
+.count { font-size: 0.9em; border-radius: 11px; color: @desk_text; background: @desk_selection; padding: 2px 7px; font-weight: 650; }
+.filter-button > button { border-radius: 12px; padding: 5px 8px; color: alpha(@window_fg_color,0.81); }
+menubutton.applied > button { color: @desk_text; background: @desk_selection; }
+.group-heading { color: @desk_dim; font-size: 0.9em; font-weight: 650; }
+.task-row { border-radius: 14px; padding: 2px 6px 2px 10px; min-height: 47px; }
+.task-row:hover { background: @desk_faint; }
+.task-row.selected { background: @desk_selection; box-shadow: inset 0 0 0 1px alpha(@desk_blue,0.09); }
+.task-row.drop-top { box-shadow: inset 0 2px @desk_blue; }
+.task-row.drop-bottom { box-shadow: inset 0 -2px @desk_blue; }
 .task-row button.task-open { padding: 8px 3px; background: none; }
 .task-check check { border-radius: 99px; min-width: 17px; min-height: 17px; }
-.task-check check:checked { background-color: @desk_teal; }
+.task-check check:not(:checked) { box-shadow: inset 0 0 0 1.4px alpha(#5c83af,0.52); }
 .task-name { font-size: 1.045em; font-weight: 500; }
-.task-row.selected .task-name { font-weight: 650; }
+.task-row.selected .task-name { font-weight: 680; }
 .task-meta { font-size: 0.98em; }
-.star { color: #e6a016; }
-.detail { background: @desk_detail; }
-.section-title { font-size: 1.12em; font-weight: 700; }
-.section { font-weight: 600; }
-.field-name { font-size: 0.92em; color: alpha(@window_fg_color,0.73); }
-.detail entry, .detail .linked > menubutton > button, .note-frame, .preview {
-    background: @view_bg_color;
-    box-shadow: inset 0 0 0 1px @desk_rule;
+.task-meta .rank, .task-meta .project { color: @desk_dim; font-weight: 500; }
+.task-meta .rank { font-weight: 700; }
+.task-meta .danger, .task-meta .late-plan { color: @desk_ink; }
+
+/* Task inspector */
+.detail { background: #f8fbff; }
+.detail .detail { background: none; }
+.section-title { font-size: 1.12em; font-weight: 750; }
+.section { font-weight: 650; }
+.field-name { font-size: 0.90em; color: @desk_dim; }
+.detail entry, .detail .linked > menubutton > button, .note-frame, .preview, .detail combobox button {
+    background: white; box-shadow: inset 0 0 0 1px @desk_rule;
 }
 .detail entry { min-height: 33px; padding-left: 9px; padding-right: 9px; }
 .detail .linked > menubutton > button { min-width: 20px; padding-left: 7px; padding-right: 7px; }
+.detail .linked > entry { border-radius: 10px 0 0 10px; }
+.detail .linked > menubutton > button { border-radius: 0 10px 10px 0; }
 .detail entry.title-entry { font-size: 1.18em; font-weight: 700; background: transparent; box-shadow: none; padding-left: 0; }
 .detail entry.title-entry:focus-within { background: @view_bg_color; padding-left: 8px; }
-.detail button.quick { min-height: 24px; padding: 2px 4px; border-radius: 7px; font-size: 0.92em; color: @desk_text; background: alpha(@desk_main,0.075); }
-.detail button.quick:disabled { color: @desk_dim; background: alpha(@window_fg_color,0.05); }
-.detail button.quick:hover { background: alpha(@desk_main,0.15); }
+.detail button.quick { min-height: 24px; padding: 2px 4px; border-radius: 9px; color: @desk_text; font-size: 0.90em; background: @desk_faint; }
+.detail button.quick:disabled { color: alpha(@window_fg_color,0.40); }
+.detail button.quick:hover { background: @desk_selection; color: @desk_text; }
 .detail entry.sub-entry { padding: 1px 5px; min-height: 26px; box-shadow: none; background: transparent; }
-.detail entry.sub-entry:hover, .detail entry.sub-entry:focus-within { box-shadow: inset 0 0 0 1px @desk_rule; background-color: @view_bg_color; }
-.step-meter progress { background: @desk_teal; }
+.detail entry.sub-entry:hover, .detail entry.sub-entry:focus-within { box-shadow: inset 0 0 0 1px @desk_rule; background: @view_bg_color; }
+.step-meter progress { background: @desk_blue; }
 .step-meter trough, .step-meter progress { min-height: 4px; border-radius: 6px; }
-.link-line { border-radius: 7px; background: alpha(@desk_main,0.06); padding: 2px; }
+.link-line { border-radius: 10px; background: @desk_faint; padding: 2px; }
 .link-line entry { color: @desk_text; }
 .link-line button.link-text { padding: 2px 5px; min-height: 24px; }
-.link-line button.link-text:hover { background: alpha(@desk_main,0.10); }
-.preview, .note-frame, .note-entry, .note-entry text { border-radius: 8px; }
-.note-frame:focus-within { outline: 2px solid alpha(@desk_main,0.55); }
-.alert-bar { background: alpha(@desk_orange,0.17); padding: 5px 18px; }
-.notice { color: @window_bg_color; background: @window_fg_color; padding: 6px 11px 6px 18px; border-radius: 22px; box-shadow: 0 3px 12px alpha(black,0.15); }
-.notice button { color: @window_bg_color; font-weight: 700; }
-.notice button:hover { background: alpha(@window_bg_color,0.16); }
+.link-line button.link-text:hover { background: @desk_selection; }
+.preview, .note-frame, .note-entry, .note-entry text { border-radius: 11px; }
+.note-frame:focus-within { outline: 2px solid alpha(@desk_blue,0.60); }
+.alert-bar { background: @desk_faint; box-shadow: inset 3px 0 @desk_blue; padding: 5px 18px; }
+.notice { color: white; background: @desk_blue; padding: 7px 11px 7px 18px; border-radius: 22px; }
+.notice button { color: white; font-weight: 700; }
+.notice button:hover { background: alpha(white,0.16); }
+
+/* Dark */
+window.desk-shell.night, .night .desk-header, .night .center,
+.night .list-content { background: #111a28; color: #f4f5f6; }
+.night .desk-header windowcontrols button:hover:not(.close) { background: alpha(@desk_light,0.15); color: white; }
+.night .side { background: #172438; }
+.night button.nav:hover:not(.current), .night button.current-day:not(.picked) { background: alpha(@desk_light,0.12); }
+.night .section-stripes { color: alpha(@desk_light,0.50); }
+.night .desk-header entry, .night .detail button.quick, .night .link-line { background: alpha(@desk_light,0.09); }
+.night .detail button.quick:hover { background: alpha(@desk_light,0.17); }
+.night .detail { background: #152134; }
+.night .detail .detail { background: none; }
+.night .detail entry:not(.title-entry):not(.sub-entry), .night .detail combobox button,
+.night .note-entry, .night .note-entry text, .night .detail .linked > menubutton > button { background: #0f1826; }
+.night popover > contents { color: #f3f4f5; background: #1d2c42; }
+.night .agenda { background: #1b2b43; }
+.night .calendar-float {
+    background: linear-gradient(to bottom,alpha(#274364,0.24),alpha(#1b3450,0.30));
+}
+.night .calendar-float.shown {
+    box-shadow: inset 0 1px alpha(#e6efff,0.18), inset 0 0 0 1px alpha(#a8ceff,0.12),
+                0 6px 14px alpha(black,0.30);
+}
+.night .day-preview { background: #1d2c42; box-shadow: inset 0 0 0 1px alpha(@desk_light,0.21), 0 6px 18px alpha(black,0.32); }
+.night .task-row.selected, .night .count, .night .day-cell.in-range, .night .has-items:not(.picked) .day-count,
+.night button.appearance-option.chosen, .night .range-trigger > button, .night .applied > button { background: @desk_selection_night; }
+.night .brand, .night .star, .night .current-day:not(.picked) label, .night .has-items:not(.picked) .day-count,
+.night .quick:not(:disabled), .night .count, .night .jump-today, .night .range-trigger > button, .night .link-line entry,
+.night .range-grid .in-range .day-number, .night button.appearance-option.chosen,
+.night .applied > button, .night .agenda.open button.segment.picked { color: @desk_light; }
+.night .late-plan, .night .danger { color: white; }
+.night .day-cell:hover:not(.picked) { background: alpha(@desk_light,0.2); }
+.night .step-meter progress { background: @desk_light; }
+
+/* The active pill is drawn once by the navigation strip during travel. */
+.side button.nav, .week-bar button { transition: none; }
+.desk-shell .side .travelling button.nav,
+.desk-shell .agenda .week-bar.travelling button.flat {
+    background: none; box-shadow: none; color: inherit;
+}
+.travelling button.nav.current label, .travelling button.nav.current image,
+.week-bar.travelling button.picked label { color: inherit; }
+.desk-shell .task-path.travelling .task-row { background: none; box-shadow: none; }
