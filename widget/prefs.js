@@ -4,7 +4,7 @@
 const {Adw, Gdk, Gio, Gtk, GLib} = imports.gi;
 const ExtensionUtils = imports.misc.extensionUtils;
 const Me = ExtensionUtils.getCurrentExtension();
-const {tr, getProjectIcon, splitTodoBlocks, parseTodoTasks} = Me.imports.todo;
+const {tr} = Me.imports.todo;
 
 function init() {}
 
@@ -13,50 +13,18 @@ function fillPreferencesWindow(window) {
 }
 
 const THEMES = {
-    dark: { bg: 'rgba(0, 0, 0, 0.8)', border: 'rgba(255, 255, 255, 0.2)', text: 'rgba(255, 255, 255, 0.9)', header: 'rgba(255, 255, 255, 0.9)' },
-    light: { bg: 'rgba(255, 255, 255, 0.8)', border: 'rgba(0, 0, 0, 0.2)', text: 'rgba(0, 0, 0, 0.9)', header: 'rgba(0, 0, 0, 0.9)' },
-    dracula: { bg: 'rgba(40, 42, 54, 0.9)', border: 'rgba(98, 114, 164, 0.5)', text: 'rgba(248, 248, 242, 1)', header: 'rgba(189, 147, 249, 1)' },
-    nord: { bg: 'rgba(46, 52, 64, 0.9)', border: 'rgba(76, 86, 106, 0.5)', text: 'rgba(236, 239, 244, 1)', header: 'rgba(136, 192, 208, 1)' },
-    gruvbox: { bg: 'rgba(40, 40, 40, 0.9)', border: 'rgba(168, 153, 132, 0.5)', text: 'rgba(235, 219, 178, 1)', header: 'rgba(250, 189, 47, 1)' }
+    dark: { bg: 'rgba(0, 0, 0, 0.8)', border: 'rgba(255, 255, 255, 0.2)', text: 'rgba(255, 255, 255, 0.9)' },
+    light: { bg: 'rgba(255, 255, 255, 0.8)', border: 'rgba(0, 0, 0, 0.2)', text: 'rgba(0, 0, 0, 0.9)' },
+    dracula: { bg: 'rgba(40, 42, 54, 0.9)', border: 'rgba(98, 114, 164, 0.5)', text: 'rgba(248, 248, 242, 1)' },
+    nord: { bg: 'rgba(46, 52, 64, 0.9)', border: 'rgba(76, 86, 106, 0.5)', text: 'rgba(236, 239, 244, 1)' },
+    gruvbox: { bg: 'rgba(40, 40, 40, 0.9)', border: 'rgba(168, 153, 132, 0.5)', text: 'rgba(235, 219, 178, 1)' }
 };
-const AVAILABLE_ICONS = [
-    { id: 'view-list-symbolic', label: tr('List (Default for All Tasks)', '列表') },
-    { id: 'folder-download-symbolic', label: tr('Inbox Tray (Default for Inbox)', '收件箱') },
-    { id: 'emblem-ok-symbolic', label: tr('Completed', '已完成') },
-    { id: 'starred-symbolic', label: tr('Star / Priority', '星标') },
-    { id: 'applications-engineering-symbolic', label: tr('Engineering / Tools', '工具') },
-    { id: 'user-home-symbolic', label: tr('Home', '家庭') },
-    { id: 'preferences-system-symbolic', label: tr('Tech / System / Code', '系统') },
-    { id: 'user-bookmarks-symbolic', label: tr('Bookmark / Ribbon / Personal', '书签') },
-    { id: 'folder-documents-symbolic', label: tr('Documents / Study', '文档') },
-    { id: 'document-edit-symbolic', label: tr('Edit / Notes', '编辑') },
-    { id: 'package-x-generic-symbolic', label: tr('Package / Shopping', '购物') },
-    { id: 'folder-music-symbolic', label: tr('Music', '音乐') },
-    { id: 'folder-pictures-symbolic', label: tr('Pictures / Photos', '照片') },
-    { id: 'folder-videos-symbolic', label: tr('Videos', '视频') },
-    { id: 'chat-message-new-symbolic', label: tr('Chat / Messages', '消息') },
-    { id: 'x-office-spreadsheet-symbolic', label: tr('Calculator / Finance', '财务') },
-    { id: 'x-office-calendar-symbolic', label: tr('Calendar / Time', '日历') },
-    { id: 'alarm-symbolic', label: tr('Alarm / Bell', '闹钟') },
-    { id: 'weather-clear-symbolic', label: tr('Sun / Weather / Health', '天气') },
-    { id: 'find-location-symbolic', label: tr('Location Pin / Travel', '地点') },
-    { id: 'x-office-drawing-symbolic', label: tr('Drawing / Design', '绘图') },
-    { id: 'x-office-presentation-symbolic', label: tr('Presentation', '演示') },
-    { id: 'x-office-address-book-symbolic', label: tr('Contacts', '联系人') },
-    { id: 'web-browser-symbolic', label: tr('Web / Internet', '浏览器') },
-    { id: 'task-due-symbolic', label: tr('Task Checkmark', '任务') },
-    { id: 'folder-symbolic', label: tr('Generic Folder', '文件夹') },
-    { id: 'bookmark-new-symbolic', label: tr('Bookmark', '新书签') },
-    { id: 'camera-photo-symbolic', label: tr('Camera', '相机') },
-];
-
 class TodoWidgetPreferences {
     fillPreferencesWindow(window) {
         this._settings = ExtensionUtils.getSettings();
         window.set_default_size(620, 690);
         this._buildGeneralPage(window);
         this._buildAppearancePage(window);
-        this._buildProjectsPage(window);
     }
 
     _buildGeneralPage(window) {
@@ -70,11 +38,11 @@ class TodoWidgetPreferences {
         });
         page.add(widgetGroup);
         widgetGroup.add(this._createSwitchRow('always-on-top', tr('Always on Top', '始终置顶'), tr('Keep the list visible above application windows', '将清单显示在应用窗口上方'), 'view-pin-symbolic'));
-        widgetGroup.add(this._createSwitchRow('lock-position', tr('Lock Position', '锁定位置'), tr('Disable drag-and-drop repositioning on the desktop', '禁止拖动小组件，仍可调整任务顺序'), 'changes-prevent-symbolic'));
-        widgetGroup.add(this._createShortcutRow(window, 'shortcut-add-task', tr('Quick Add Shortcut', '快速添加快捷键'), tr('Global shortcut to open and focus the add task input', '从其他窗口直接唤出输入框'), 'input-keyboard-symbolic'));
+        widgetGroup.add(this._createSwitchRow('lock-position', tr('Lock Position', '锁定位置'), tr('Disable drag-and-drop repositioning on the desktop', '禁止在桌面上拖动预览小窗'), 'changes-prevent-symbolic'));
+        widgetGroup.add(this._createShortcutRow(window, 'shortcut-add-task', tr('Quick Add Shortcut', '快速添加快捷键'), tr('Open quick entry in the center of the screen', '在屏幕中央打开快速添加，自动识别日期、项目、优先级和提醒'), 'input-keyboard-symbolic'));
         widgetGroup.add(this._createSubpageRow(window, tr('Position and Size', '位置与大小'), tr('Width limit and exact screen coordinates', '调整宽度上限和屏幕位置'), 'preferences-desktop-display-symbolic', (subPage) => {
             const sizeGroup = new Adw.PreferencesGroup({ title: tr('Dimensions', '尺寸') });
-            sizeGroup.add(this._createSpinRow('widget-max-width', tr('Maximum Width', '最大宽度'), tr('Max widget width in pixels before wrapping long lines', '超出此宽度的长文本可自动换行，单位为像素'), 280, 1000, 10, 'view-fullscreen-symbolic'));
+            sizeGroup.add(this._createSpinRow('widget-max-width', tr('Width', '小窗宽度'), tr('Preview width in pixels', '含左右边距，单位为像素'), 280, 1000, 10, 'view-fullscreen-symbolic'));
             subPage.add(sizeGroup);
             const posGroup = new Adw.PreferencesGroup({
                 title: tr('Screen Coordinates', '屏幕位置'),
@@ -91,8 +59,8 @@ class TodoWidgetPreferences {
         tasksGroup.add(this._createFilePathRow(window, 'todo-file-path', tr('Todo File Path', '待办文件'), 'document-open-symbolic'));
         const completedInfo = new Adw.ActionRow({
             title: tr('Completed tasks', '已完成任务'),
-            subtitle: tr('Checked tasks appear in Completed. Uncheck to restore them to their projects.',
-                '勾选后移至「已完成」，取消勾选即可恢复到原分类。'),
+            subtitle: tr('Right-click to see completed tasks. Uncheck one to restore it.',
+                '右键小窗可查看已完成任务，取消勾选即可恢复。'),
         });
         this._addLeadingIcon(completedInfo, 'emblem-ok-symbolic');
         tasksGroup.add(completedInfo);
@@ -120,11 +88,11 @@ class TodoWidgetPreferences {
             title: tr('Theme', '主题'),
         });
         page.add(themeGroup);
-        const themeKeys = ['system', 'dark', 'light', 'dracula', 'nord', 'gruvbox', 'custom'];
+        const themeKeys = ['glass', 'system', 'dark', 'light', 'dracula', 'nord', 'gruvbox', 'custom'];
         const themeRow = new Adw.ComboRow({
             title: tr('Theme Preset', '预设主题'),
-            subtitle: tr('Select a preset palette or customize colors', '选择配色方案，或自行调整颜色'),
-            model: Gtk.StringList.new([tr('System', '跟随系统'), tr('Dark', '深色'), tr('Light', '浅色'), 'Dracula', 'Nord', 'Gruvbox', tr('Custom', '自定义')]),
+            subtitle: tr('Glass follows Quick Add and Todo Desk', '雾透会跟随快速添加窗口和独立应用切换深浅色'),
+            model: Gtk.StringList.new([tr('Glass', '雾透'), tr('System', '跟随系统'), tr('Dark', '深色'), tr('Light', '浅色'), 'Dracula', 'Nord', 'Gruvbox', tr('Custom', '自定义')]),
         });
         this._addLeadingIcon(themeRow, 'preferences-color-symbolic');
         const currentIndex = themeKeys.indexOf(this._settings.get_string('theme'));
@@ -134,18 +102,17 @@ class TodoWidgetPreferences {
         themeRow.connect('notify::selected', () => {
             const selectedTheme = themeKeys[themeRow.selected];
             this._settings.set_string('theme', selectedTheme);
-            if (selectedTheme !== 'custom' && selectedTheme !== 'system') {
+            if (selectedTheme !== 'custom' && selectedTheme !== 'system' && selectedTheme !== 'glass') {
                 const themeColors = THEMES[selectedTheme];
                 if (themeColors) {
                     this._settings.set_string('background-color', themeColors.bg);
                     this._settings.set_string('border-color', themeColors.border);
                     this._settings.set_string('text-color', themeColors.text);
-                    this._settings.set_string('header-color', themeColors.header);
                 }
             }
         });
         themeGroup.add(themeRow);
-        themeGroup.add(this._createSubpageRow(window, tr('Custom Colors', '自定义颜色'), tr('Background, border, text, and header RGBA colors', '调整背景、边框、文字和标题的颜色与透明度'), 'color-select-symbolic', (subPage) => {
+        themeGroup.add(this._createSubpageRow(window, tr('Custom Colors', '自定义颜色'), tr('Background, border and text colors', '调整背景、边框和文字的颜色与透明度'), 'color-select-symbolic', (subPage) => {
             const colorsGroup = new Adw.PreferencesGroup({
                 title: tr('Custom Palette', '自定义配色'),
                 description: tr('Editing any color automatically switches the theme preset to Custom.', '调整任一颜色后，主题将自动切换为「自定义」。'),
@@ -156,7 +123,6 @@ class TodoWidgetPreferences {
             colorsGroup.add(this._createColorRow('background-color', tr('Background Color (RGBA)', '背景'), syncThemeDropdown));
             colorsGroup.add(this._createColorRow('border-color', tr('Border Color (RGBA)', '边框'), syncThemeDropdown));
             colorsGroup.add(this._createColorRow('text-color', tr('Text Color (RGBA)', '文字'), syncThemeDropdown));
-            colorsGroup.add(this._createColorRow('header-color', tr('Header Color (RGBA)', '标题'), syncThemeDropdown));
             subPage.add(colorsGroup);
         }));
         const styleGroup = new Adw.PreferencesGroup({
@@ -166,7 +132,7 @@ class TodoWidgetPreferences {
         styleGroup.add(this._createSpinRow('label-font-size', tr('Font Size', '字号'), tr('Task text size in pixels', '任务文字的大小，单位为像素'), 8, 48, 1, 'font-x-generic-symbolic'));
         styleGroup.add(this._createSwitchRow('wrap-tasks', tr('Wrap Long Tasks', '长任务换行'), tr('Wrap long lines onto multiple rows instead of truncating', '自动换行显示较长的任务'), 'format-justify-left-symbolic'));
         styleGroup.add(this._createSwitchRow('show-badges', tr('Priority and Due Badges', '优先级和到期日'), tr('Turn (A)-(Z) priorities and due:... dates into colored pills', '高亮显示 (A) 至 (Z) 和 due:日期'), 'starred-symbolic'));
-        styleGroup.add(this._createSwitchRow('enable-animations', tr('Smooth Animations', '动画效果'), tr('Animate task completion, tooltips, and add-task drawer', '为勾选任务、提示和输入框启用动画'), 'media-playback-start-symbolic'));
+        styleGroup.add(this._createSwitchRow('enable-animations', tr('Smooth Animations', '动画效果'), tr('Animate completion, tooltips and Quick Add', '为勾选任务、提示和输入框启用动画'), 'media-playback-start-symbolic'));
         styleGroup.add(this._createSubpageRow(window, tr('Padding and Corners', '边距与圆角'), tr('Border radius and horizontal/vertical spacing', '设置圆角半径、水平和垂直边距'), 'view-grid-symbolic', (subPage) => {
             const spacingGroup = new Adw.PreferencesGroup({ title: tr('Shape and Spacing', '形状与间距') });
             spacingGroup.add(this._createSpinRow('border-radius', tr('Border Radius', '圆角半径'), tr('Corner radius in pixels', '单位为像素'), 0, 50, 1));
@@ -174,133 +140,6 @@ class TodoWidgetPreferences {
             spacingGroup.add(this._createSpinRow('padding-vertical', tr('Vertical Padding', '垂直边距'), tr('Top and bottom padding in pixels', '上下内边距，单位为像素'), 0, 100, 1));
             subPage.add(spacingGroup);
         }));
-    }
-
-    _buildProjectsPage(window) {
-        const page = new Adw.PreferencesPage({
-            title: tr('Projects', '项目'),
-            icon_name: 'folder-symbolic',
-        });
-        window.add(page);
-        const sidebarGroup = new Adw.PreferencesGroup({
-            title: tr('Sidebar', '侧栏'),
-        });
-        page.add(sidebarGroup);
-        const projectModeKeys = ['icon', 'both', 'text', 'off'];
-        const projectModeRow = new Adw.ComboRow({
-            title: tr('Sidebar Mode', '侧栏模式'),
-            subtitle: tr('Display style for grouping tasks by #project tags', '用 #工作 或 +学习 等标签对任务分组'),
-            model: Gtk.StringList.new([
-                tr('Icons Only (Compact)', '只显示图标'),
-                tr('Icons and Text', '图标和文字'),
-                tr('Text Only', '只显示文字'),
-                tr('Disabled (Off)', '关闭侧栏'),
-            ]),
-        });
-        this._addLeadingIcon(projectModeRow, 'view-list-symbolic');
-        const modeIndex = projectModeKeys.indexOf(this._settings.get_string('projects-mode'));
-        if (modeIndex !== -1) {
-            projectModeRow.selected = modeIndex;
-        }
-        projectModeRow.connect('notify::selected', () => {
-            this._settings.set_string('projects-mode', projectModeKeys[projectModeRow.selected]);
-        });
-        sidebarGroup.add(projectModeRow);
-        const projectIconsGroup = new Adw.PreferencesGroup({
-            title: tr('Project Icons', '项目图标'),
-            description: tr('Customize icons for projects found in your todo file.', '为清单中的项目选择图标。新增项目后，重新打开设置即可查看。'),
-        });
-        page.add(projectIconsGroup);
-        let filePath = this._settings.get_string('todo-file-path') || '~/todo.txt';
-        if (filePath.startsWith('~')) {
-            filePath = GLib.get_home_dir() + filePath.slice(1);
-        }
-
-        const projectsList = ['__all__', '__inbox__', '__completed__'];
-        try {
-            const file = Gio.File.new_for_path(filePath);
-            const info = file.query_info('standard::type,standard::size', Gio.FileQueryInfoFlags.NONE, null);
-            if (info.get_file_type() === Gio.FileType.REGULAR && info.get_size() <= 2 * 1024 * 1024) {
-                const [, contents] = file.load_contents(null);
-                const text = new TextDecoder('utf-8').decode(contents);
-                const names = new Set();
-                for (const task of parseTodoTasks(splitTodoBlocks(text.split('\n'))))
-                    task.projects.forEach(name => names.add(name));
-                projectsList.push(...Array.from(names).sort((a, b) => a.localeCompare(b)));
-            }
-        } catch (err) {
-            // The widget may be disabled and its default file not created yet.
-        }
-
-        let customIcons = Object.create(null);
-        const iconLabels = AVAILABLE_ICONS.map(i => i.label);
-        const iconIds = AVAILABLE_ICONS.map(i => i.id);
-        const mapping = new Gtk.Entry({
-            text: this._settings.get_string('custom-project-icons') || '{}',
-            hexpand: true, valign: Gtk.Align.CENTER,
-        });
-        const rows = new Map();
-        let updating = false;
-        const setMappings = () => {
-            let parsed;
-            try {
-                parsed = JSON.parse(mapping.text);
-                if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object' ||
-                    !Object.values(parsed).every(v => typeof v === 'string' && !!v))
-                    throw new Error('Invalid icon mapping');
-                mapping.remove_css_class('error');
-            } catch (e) {
-                mapping.add_css_class('error');
-                return;
-            }
-            customIcons = Object.assign(Object.create(null), parsed);
-            this._settings.set_string('custom-project-icons', mapping.text);
-            updating = true;
-            for (const [name, row] of rows.entries()) {
-                const id = getProjectIcon(name, mapping.text);
-                row.selected = Math.max(0, iconIds.indexOf(id));
-            }
-            updating = false;
-        };
-        setMappings();
-        projectsList.forEach(proj => {
-            const icon = getProjectIcon(proj, mapping.text);
-            const title = proj === '__all__' ? tr('All pending', '全部待办') :
-                proj === '__inbox__' ? tr('Inbox', '未分类') :
-                proj === '__completed__' ? tr('Completed', '已完成') : proj;
-            const row = new Adw.ComboRow({
-                title, model: Gtk.StringList.new(iconLabels),
-                selected: Math.max(0, iconIds.indexOf(icon)),
-            });
-            const previewIcon = new Gtk.Image({icon_name: icon});
-            row.add_prefix(previewIcon);
-            rows.set(proj, row);
-            row.connect('notify::selected', () => {
-                const chosen = iconIds[row.selected];
-                if (!chosen)
-                    return;
-                previewIcon.icon_name = chosen;
-                if (!updating) {
-                    customIcons[proj] = chosen;
-                    mapping.text = JSON.stringify(customIcons);
-                    setMappings();
-                }
-            });
-            projectIconsGroup.add(row);
-        });
-        const advancedGroup = new Adw.PreferencesGroup({title: tr('Advanced', '高级')});
-        page.add(advancedGroup);
-        const expander = new Adw.ExpanderRow({
-            title: tr('Custom icon mappings (JSON)', '自定义图标映射（JSON）'),
-            subtitle: tr('Use a project name as the key and a symbolic icon name as its value.',
-                '键为项目名，值为系统图标名称。'),
-        });
-        this._addLeadingIcon(expander, 'text-x-generic-symbolic');
-        const entryRow = new Adw.ActionRow();
-        entryRow.add_suffix(mapping);
-        expander.add_row(entryRow);
-        advancedGroup.add(expander);
-        mapping.connect('changed', setMappings);
     }
 
     _addLeadingIcon(row, iconName) {

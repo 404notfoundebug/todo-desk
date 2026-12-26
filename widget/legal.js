@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Updated 2026-12-25 for Todo Desk 1.3.1 and widget 4.
+// Updated 2026-12-26 for Todo Desk 1.4 and widget 8.
 // GTK 4 only. Loaded by the app and extension preferences, never by Shell.
 const {Gtk, GLib, Gdk, Pango} = imports.gi;
 const project = 'https://github.com/404notfoundebug/todo-desk';
@@ -52,8 +52,8 @@ function overview(tr, iconFile) {
         body.append(w);
     };
     line(tr('Todo Desk', 'Todo Desk · 待办清单'), 'title-1', true);
-    line(iconFile ? tr('App 1.3.1  ·  GNOME 42', '应用 1.3.1  ·  GNOME 42') :
-        tr('Widget 4  ·  GNOME 42', '小窗第 4 版  ·  GNOME 42'), 'dim-label', true);
+    line(iconFile ? tr('App 1.4  ·  GNOME 42', '应用 1.4  ·  GNOME 42') :
+        tr('Widget 8  ·  GNOME 42', '小窗第 8 版  ·  GNOME 42'), 'dim-label', true);
     const link = new Gtk.LinkButton({uri: project, label: 'github.com/404notfoundebug/todo-desk',
         halign: Gtk.Align.CENTER});
     body.append(link);

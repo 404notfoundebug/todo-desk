@@ -173,9 +173,9 @@ def main():
     if args.undo:
         print('程序已回退。')
     elif args.app_only:
-        print('待办清单 1.3.1 已安装并校验，桌面小窗未改动。')
+        print('待办清单 1.4 已安装并校验，桌面小窗未改动。')
     else:
-        print('待办清单 1.3.1 和第 4 版小窗已安装并校验。')
+        print('待办清单 1.4 和第 8 版小窗已安装并校验。')
     print('程序备份位于', new_record)
     print('清单和设置未改动。请保存草稿后重开应用。')
     if old['widget'] != expected['widget']:

@@ -182,7 +182,7 @@ function fields(task) {
     return {
         title: task?.text || '', tags: task?.tags.slice() || [],
         priority: task?.priority || '', due: task?.dueDate || '',
-        plan: task?.plan ? {...task.plan} : null, note: task?.note || '',
+        plan: task?.plan ? {...task.plan} : null, reminder: task?.reminder ?? null, note: task?.note || '',
         steps: task?.steps.map(s => ({...s})) || [], links: task?.links.slice() || [],
     };
 }
@@ -200,6 +200,9 @@ function normalize(input, task = null) {
     }
     check(/^[A-Z]?$/.test(d.priority), '优先级范围是 A 至 Z。');
     if (d.plan) d.plan = planFrom(d.plan.date, d.plan.time);
+    if (d.reminder === undefined) d.reminder = task?.reminder ?? null;
+    if (!d.plan?.time) d.reminder = null;
+    check(d.reminder === null || T.reminderAt(d.plan,d.reminder), '请检查提醒时间。');
     d.note = d.note.replace(/\r\n?/g, '\n');
     d.steps = d.steps.map(s => {
         check(s.text.trim() && !/[\r\n\0]/.test(s.text), '步骤内容不能为空，暂时不用的步骤可以移除。');
@@ -257,8 +260,9 @@ function serialize(task, value) {
     const sameBody = task && ['steps','links','note'].every(key => eq(d[key], orig[key]));
     let raw;
     if (sameHeader && sameBody) {
-        if (eq(d.plan, task.plan)) return task.source;
-        const text = T.editPlannedTask(task, task.editableText, d.plan);
+        if (eq(d.plan, task.plan) && d.reminder === orig.reminder) return task.source;
+        const text = T.changeReminder(T.editPlannedTask(task, task.editableText, d.plan),
+            orig.reminder, d.reminder);
         raw = task.source.slice(0, task.source.indexOf(task.rawLine)) + text +
             task.source.slice(task.source.indexOf(task.rawLine) + task.rawLine.length);
     } else {
@@ -266,12 +270,14 @@ function serialize(task, value) {
             !task.source.split('\n')[0].includes('\\n');
         let header;
         if (sameHeader && plain) {
-            header = T.editPlannedTask(task, task.editableText, d.plan).split('\n')[0];
+            header = T.changeReminder(T.editPlannedTask(task, task.editableText, d.plan),
+                orig.reminder, d.reminder).split('\n')[0];
         } else {
             const title = d.title.replace(/([{}])/g, '\\$1')
                 .replace(/(^|\s)([#+])(?=[\p{L}\p{M}\p{N}_-])/gu, '$1\\$2');
             header = [task?.isCompleted ? 'x' : '', d.priority ? '(' + d.priority + ')' : '',
-                title, ...d.tags, d.plan ? T.planToken(d.plan) : '', d.due ? 'due:' + d.due : '']
+                title, ...d.tags, d.plan ? T.planToken(d.plan) : '', d.due ? 'due:' + d.due : '',
+                d.reminder === null ? '' : T.reminderToken(d.reminder)]
                 .filter(Boolean).join(' ');
         }
         const tail = sameBody && plain ? task.source.split('\n').slice(1) : noteLines(task, d);
@@ -281,7 +287,7 @@ function serialize(task, value) {
     const test = checkDoc.tasks[0];
     check(checkDoc.tasks.length === 1 && test.isCompleted === !!task?.isCompleted &&
         test.text === d.title && (test.priority || '') === d.priority &&
-        (test.dueDate || '') === d.due && eq(test.plan, d.plan) &&
+        (test.dueDate || '') === d.due && eq(test.plan, d.plan) && test.reminder === d.reminder &&
         eq(test.projects, d.tags.map(tag => tag.slice(1))),
     '标题与清单的控制字段冲突。请检查开头的 x、优先级、plan、due 或大括号。');
     check(eq(test.steps, d.steps) && eq(test.links, d.links) &&

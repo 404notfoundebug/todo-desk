@@ -493,6 +493,33 @@ async function run() {
     h.confirming.response(1);
     await wait(100);
     ok(h.dead && !read().includes('关闭确认'),'close discarded after decision');
+    // Simulate writing from the GNOME shortcut while the application is closed.
+    const q=imports.quick;
+    const saved=q.serialize(T,q.parse(T,'明天下午3点 测试二维码定位 #研发 !A 提前10分钟提醒'));
+    GLib.file_set_contents(path,saved+'\n');
+    h=new Desktop(app,root,path);
+    h.win.present();
+    await until(()=>h.doc.tasks.length===1 && !h.loading,'quick add load');
+    h.chooseView('@all');
+    await until(()=>h.editor?.task?.text==='测试二维码定位','quick add editor');
+    await idle();
+    const alarm=()=>h.editor.reminder;
+    ok(alarm().active_id==='10' && h.editor.alarmLabel.label.includes('14:50'),'reminder in editor');
+    h.editor.time.text='16:00';
+    alarm().active_id='30';
+    await idle();
+    ok(h.editor.alarmLabel.label.includes('15:30'),'reschedule preview');
+    click(h.editor.save);await idle();
+    ok(read()===saved.replace('15:00','16:00').replace('10m','30m')+'\n','save new offset');
+    alarm().active_id='0';
+    click(h.editor.save);await idle();
+    ok(read().includes('remind:0m') && alarm().active_id==='0','on time remains selectable');
+    alarm().active_id='';
+    click(h.editor.save);await idle();
+    ok(!read().includes('remind:') && read().includes('T16:00'),'remove just the reminder');
+    h.win.close();
+    await wait(120);
+    ok(h.dead,'no spurious dirty flag after quick task edits');
     print('PASS '+n+' GTK checks');
 }
 app.connect('startup',()=>{

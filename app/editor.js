@@ -105,7 +105,16 @@ var Editor = class Editor {
         const detailRow = add(row(9),add(column(4),label('开始时刻','field-name'),this.time),
             add(column(4),label('优先级','field-name'),this.priority));
         detailRow.homogeneous = true;
-        add(content,add(column(8,'schedule-section'),planHead,planRow,detailRow,quick),U.line());
+        const schedule = add(column(8,'schedule-section'),planHead,planRow,detailRow,quick);
+        if (d.reminder != null) {
+            const presets = [...new Set([0,5,10,15,30,60,1440,d.reminder])].sort((a,b)=>a-b);
+            const choices = presets.map(n => [String(n), n ? '提前 ' + n + ' 分钟' : '准时提醒']);
+            this.reminder = U.combo([['','不提醒'],...choices],String(d.reminder),'由桌面小窗发送提醒');
+            this.reminder.connect('changed',this.modified);
+            this.alarmLabel = label('','small quiet');
+            schedule.append(add(row(7),pic('alarm-symbolic',15,'brand'),this.alarmLabel,this.reminder));
+        }
+        add(content,schedule,U.line());
         this.stepsBox = column(4);
         this.stepLabel = label('', 'small brand');
         const addStep = icon('list-add-symbolic','添加步骤', () => this.addStep({done:false,text:''},true), 'flat small-button');
@@ -163,6 +172,12 @@ var Editor = class Editor {
         this.clearPlan.sensitive = !!(date || this.time.text || this.due.entry.text);
         const today = T.localDateKey();
         const valid = !!T.dateFromKey(date);
+        if (this.reminder) {
+            const minutes = this.reminder.get_active_id();
+            const at = time && valid && minutes ? T.reminderLabel({date,time},Number(minutes)) : '';
+            this.reminder.sensitive = !!(time && valid);
+            this.alarmLabel.label = !time || !valid ? '将取消提醒' : at ? at + ' 提醒' : '提醒';
+        }
         const reversed = valid && !!due && date > due;
         const past = valid && M.past({plan:{date,time:time || ''}},new Date());
         const overdue = !this.task?.isCompleted && due && due < today;
@@ -350,6 +365,7 @@ var Editor = class Editor {
             throw new Error('截止日期不能早于开始日期，请调整日期范围。');
         return {
             title:this.title.text, tags:this.project.text, plan,
+            reminder:plan?.time && this.reminder?.get_active_id() ? Number(this.reminder.get_active_id()) : null,
             priority:this.priority.get_active_id() || '', due,
             note:this.note.buffer.text,
             steps:this.stepRows.filter(s => s.entry.text.trim() || s.check.active || s.existing)

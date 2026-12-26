@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Exercise app-only installation, idempotence and rollback under a private XDG root."""
+"""Exercise full and app-only installation, idempotence and rollback in isolation."""
 from pathlib import Path
 import os
 import subprocess
@@ -36,6 +36,17 @@ with tempfile.TemporaryDirectory() as folder:
 
     install()
     original = history.read_text()
+    for name in ('extension.js', 'stylesheet.css', 'quick.js', 'spotlight.js', 'glass.js',
+                 'quickPicker.js', 'choices.js', 'reminders.js', 'todo.js', 'prefs.js'):
+        assert (widget/name).read_bytes() == (root/'widget'/name).read_bytes()
+    assert not (widget/'editor.js').exists() and (app/'editor.js').is_file()
+    for key, value in [('theme', "'glass'"), ('border-radius', '17')]:
+        result = subprocess.check_output(
+            ['gsettings', '--schemadir', str(widget/'schemas'), 'get',
+             'org.gnome.shell.extensions.todowidget42', key],
+            env=dict(env, GSETTINGS_BACKEND='memory'), text=True)
+        assert result.strip() == value, (key, result)
+    assert (data/'todo-desk/widget/todo.js').read_bytes() == (widget/'todo.js').read_bytes()
     # Simulate a previous app alongside an independently maintained extension.
     (app/'desk.css').write_text('/* earlier version */\n')
     marker = widget/'keep'
@@ -55,4 +66,4 @@ with tempfile.TemporaryDirectory() as folder:
     assert identity == (widget.stat().st_ino, marker.stat().st_ino)
     assert marker.read_text() == 'local changes' and tasks.read_text() == 'sample\n'
 
-print('PASS app-only install, update, idempotence and rollback')
+print('PASS desktop preview, app-only install, update, idempotence and rollback')

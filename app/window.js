@@ -784,7 +784,7 @@ var Desktop = class Desktop {
         where.selectable = true;
         const backup = U.wrapped(this.file?.backupDir || '','small');
         backup.selectable = true;
-        add(body,label('待办清单 1.3.1','section-title'),
+        add(body,label('待办清单 1.4','section-title'),
             U.wrapped(this.sample ? '样例模式使用单独的临时目录。' : '使用与桌面小窗相同的本地清单，关闭窗口后应用退出。'),
             label('当前文件','section'),where,label('本地备份目录','section'),backup,
             U.wrapped('Ctrl + N 新建　Ctrl + F 搜索　Ctrl + S 保存　Esc 返回','small quiet'),

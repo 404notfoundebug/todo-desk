@@ -2,6 +2,7 @@
 // Based on Hamza-Djellal/todo-widget 00184c1, version 6.
 // Modified 2026-12-16 for GNOME Shell 42, local plans and Chinese locales.
 // Modified 2026-12-25 for shared date ranges and widget priority editing.
+// Modified 2026-12-26 for optional reminders relative to local start times.
 // Pure todo.txt parsing and formatting, shared with the preferences window.
 const {GLib} = imports.gi;
 const chinese = GLib.get_language_names()[0].startsWith('zh');
@@ -341,6 +342,40 @@ function planToken(plan) {
     return 'plan:' + plan.date + (plan.time ? 'T' + plan.time : '');
 }
 
+// Store an offset, not a second date. A reschedule, including across midnight
+// or a daylight-saving change, keeps the same lead time in elapsed minutes.
+function reminderAt(plan, minutes) {
+    if (typeof plan?.time !== 'string' || !plan.time || !Number.isInteger(minutes) ||
+        minutes < 0 || minutes > 525600)
+        return null;
+    const start = dateFromKey(plan.date);
+    if (!start || normalizePlanTime(plan.time) !== plan.time)
+        return null;
+    const [h,m] = plan.time.split(':').map(Number);
+    start.setHours(h,m,0,0);
+    if (localDateKey(start) !== plan.date || start.getHours() !== h || start.getMinutes() !== m)
+        return null;
+    return new Date(start.getTime() - minutes * 60000);
+}
+
+function reminderLabel(plan, minutes) {
+    const at = reminderAt(plan,minutes);
+    if (!at) return '';
+    const date = localDateKey(at);
+    const clock = [at.getHours(),at.getMinutes()].map(v => String(v).padStart(2,'0')).join(':');
+    return (date === plan.date ? '' : date + ' ') + clock;
+}
+
+function reminderToken(minutes) {
+    return 'remind:' + minutes + 'm';
+}
+
+function changeReminder(raw, from, to) {
+    if (from === to) return raw;
+    const token = to === null ? '' : reminderToken(to);
+    return from === null ? appendTaskToken(raw,token) : replaceBadge(raw,reminderToken(from),token);
+}
+
 function serializePlannedTask(raw, plan) {
     let text = serializeTaskText(raw);
     if (!text || !plan)
@@ -421,7 +456,7 @@ function parseEditorTask(text) {
 
 // Explicit controls override a pasted todo.txt title. When only controls
 // change, edit the original tokens in place, including the completion mark.
-function serializeWidgetTask(task, text, plan, due, priority, asCopy = false) {
+function serializeWidgetTask(task, text, plan, due, priority, asCopy = false, reminder = undefined) {
     if (!/^[A-Z]?$/.test(priority) || (due && due !== task?.dueDate && !dueKey(due)))
         throw new Error(tr('Check the dates and priority.', '请检查日期和优先级。'));
     const unchanged = text === task?.editorText;
@@ -451,8 +486,13 @@ function serializeWidgetTask(task, text, plan, due, priority, asCopy = false) {
     }
     if (asCopy) raw = raw.replace(/^x\s+/,'');
     else if (task?.isCompleted && !raw.startsWith('x ')) raw = 'x ' + raw;
+    if (reminder === undefined) reminder = task ? task.reminder : original.reminder;
+    if (!plan?.time) reminder = null;
+    if (reminder !== null && !reminderAt(plan,reminder))
+        throw new Error(tr('Check the reminder time.', '请检查提醒时间。'));
+    raw = changeReminder(raw, original.reminder, reminder);
     const saved = parseEditorTask(raw);
-    if ((saved.priority || '') !== priority || (saved.dueDate || '') !== due ||
+    if (saved.reminder !== reminder || (saved.priority || '') !== priority || (saved.dueDate || '') !== due ||
         (saved.plan ? planToken(saved.plan) : '') !== (plan ? planToken(plan) : '') ||
         saved.notes !== original.notes || saved.isCompleted !== (!asCopy && !!(task?.isCompleted || original.isCompleted)))
         throw new Error(tr('Conflicting fields in the title.', '标题中的控制字段有冲突，请检查优先级或日期。'));
@@ -717,7 +757,13 @@ function parseTodoTasks(blocks, stripProjectTags = true, stripBadges = true) {
         const isCompleted = trimmed.startsWith('x ');
         const rawTaskText = isCompleted ? trimmed.slice(2).trimStart() : trimmed;
         const extracted = splitTaskNote(rawTaskText);
-        const {plan, title: sourceForMeta} = splitPlan(extracted.outsideText);
+        const {plan, title} = splitPlan(extracted.outsideText);
+        // Only a task with a timed plan can own a reminder. Ordinary prose,
+        // malformed tokens and text inside notes remain untouched.
+        const alarm = plan?.time && /(?:^|\s)remind:(0|[1-9]\d{0,5})m(?=\s|$)/i.exec(title);
+        const reminder = alarm && Number(alarm[1]) <= 525600 ? Number(alarm[1]) : null;
+        const sourceForMeta = reminder === null ? title :
+            (title.slice(0,alarm.index) + title.slice(alarm.index + alarm[0].length)).trim();
         const trailingPriorityRegex = /(?:^|\s)\(([A-Z])\)(?=(?:\s+(?:due:[^\s]+|[#+][\p{L}\p{M}\p{N}_-]+))*\s*$)/u;
         const startPriorityRegex = /^\(([A-Z])\)(?=\s|$)/;
         const trailingMatch = trailingPriorityRegex.exec(sourceForMeta);
@@ -784,6 +830,7 @@ function parseTodoTasks(blocks, stripProjectTags = true, stripBadges = true) {
             priority,
             dueDate,
             plan,
+            reminder,
         });
     });
     return tasks;

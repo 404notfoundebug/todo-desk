@@ -321,6 +321,11 @@ var ListPane = class ListPane {
         }
         if (!summary.length) meta.append(spacer());
         meta.tooltip_text = summary.length ? summary.map(s=>s[0]).join('   ·   ') : null;
+        if (task.reminder != null && !task.isCompleted) {
+            const bell = pic('alarm-symbolic',14,'brand');
+            bell.tooltip_text = T.reminderLabel(task.plan,task.reminder) + ' 提醒 · 需要启用桌面小窗';
+            meta.append(bell);
+        }
         if (task.steps.length) {
             const steps = add(row(3),pic('desk-steps-symbolic',13,'quiet'),
                 label(task.checked + '/' + task.steps.length,'small quiet'));

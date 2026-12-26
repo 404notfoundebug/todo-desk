@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
   <schema id="org.gnome.shell.extensions.todowidget42" path="/org/gnome/shell/extensions/todowidget42/">
-    <key name="theme" type="s"><default>'dark'</default></key>
+    <key name="theme" type="s"><default>'glass'</default></key>
     <key name="position-x" type="d"><default>97</default></key>
     <key name="position-y" type="d"><default>6</default></key>
 
@@ -9,7 +9,7 @@
     <key name="border-color" type="s"><default>'rgba(255, 255, 255, 0.2)'</default></key>
     <key name="text-color" type="s"><default>'rgba(255, 255, 255, 0.9)'</default></key>
     <key name="header-color" type="s"><default>'rgba(255, 255, 255, 0.9)'</default></key>
-    <key name="border-radius" type="i"><default>12</default></key>
+    <key name="border-radius" type="i"><default>17</default></key>
     <key name="padding-horizontal" type="i"><default>16</default></key>
     <key name="padding-vertical" type="i"><default>12</default></key>
 
